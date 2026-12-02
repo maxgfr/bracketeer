@@ -20,13 +20,13 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "pnpm --filter bracketeer-cli build"
+        "prepareCmd": "node scripts/sync-skill-version.mjs ${nextRelease.version} && pnpm --filter bracketeer-cli build"
       }
     ],
     [
       "@semantic-release/git",
       {
-        "assets": ["CHANGELOG.md", "packages/cli/package.json"],
+        "assets": ["CHANGELOG.md", "packages/cli/package.json", "skills/bracketeer/SKILL.md"],
         "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
       }
     ],

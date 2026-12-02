@@ -16,13 +16,19 @@ corrected, or handed over. Every answer comes from the engine.
 
 ## Reaching the tool
 
-Try in this order, and use the first that runs:
+Prefer a copy that is already on the machine. Try in this order, and use the
+first that runs:
 
 ```bash
 bracketeer help                     # already installed
-npx -y bracketeer-cli@latest help   # not installed
-node packages/cli/dist/cli.mjs help # inside the bracketeer repo, after `pnpm --filter bracketeer build`
+node packages/cli/dist/cli.mjs help # inside the bracketeer repo, after `pnpm --filter bracketeer-cli build`
+npx -y bracketeer-cli@0.3.1 help    # not installed: only with the user's consent
 ```
+
+**If neither local copy runs, ask before reaching for npx.** It downloads
+`bracketeer-cli` from the npm registry and runs it, so tell the user that and
+wait for their yes; if they decline, stop there. The version is pinned to the
+release this skill was written for — never swap it for `@latest` or a range.
 
 Tournaments are files in `~/.bracketeer` by default; set `BRACKETEER_HOME` to an
 isolated directory for tests or sandboxed runs. Every command takes `--json`,
