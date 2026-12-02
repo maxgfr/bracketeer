@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.3.2](https://github.com/maxgfr/bracketeer/compare/v0.3.1...v0.3.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **skill:** pin the npx fallback to the released version and ask first ([#11](https://github.com/maxgfr/bracketeer/issues/11)) ([1c6634e](https://github.com/maxgfr/bracketeer/commit/1c6634e60a7070ca07eb118730e32229a4ba599a))
+
 ## [0.3.1](https://github.com/maxgfr/bracketeer/compare/v0.3.0...v0.3.1) (2026-11-02)
 
 

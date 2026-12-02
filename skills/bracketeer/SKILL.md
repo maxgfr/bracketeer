@@ -22,7 +22,7 @@ first that runs:
 ```bash
 bracketeer help                     # already installed
 node packages/cli/dist/cli.mjs help # inside the bracketeer repo, after `pnpm --filter bracketeer-cli build`
-npx -y bracketeer-cli@0.3.1 help    # not installed: only with the user's consent
+npx -y bracketeer-cli@0.3.2 help    # not installed: only with the user's consent
 ```
 
 **If neither local copy runs, ask before reaching for npx.** It downloads
