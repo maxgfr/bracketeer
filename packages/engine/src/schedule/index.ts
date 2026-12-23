@@ -53,6 +53,11 @@ function addMinutes(iso: string, minutes: number): string {
  * second round cannot start before its first has finished. Within a round,
  * fixtures are dealt into concurrent slots; when a round needs more slots than
  * exist, it spills into further waves and the round takes longer.
+ *
+ * A round is counted within its own bracket, so the final of a consolation can
+ * carry the same number as the semi-finals that fill it, or a grand final a lower
+ * one than the lower bracket it waits for. Whatever is still waiting for a fixture
+ * comes after it, and after a break, as the next round does.
  */
 export function planSchedule(
   matches: readonly Match[],
@@ -76,9 +81,13 @@ export function planSchedule(
   const slots: ScheduledSlot[] = [];
   let cursor = start;
 
-  for (const roundIndex of [...byRound.keys()].sort((a, b) => a - b)) {
-    const fixtures = (byRound.get(roundIndex) ?? []).slice().sort((a, b) => a.order - b.order);
+  const unplaced = new Set([...byRound.values()].flat().map((match) => match.id));
+  const waits = (match: Match) =>
+    match.sides.some(
+      ({ source }) => source !== null && source.from !== "qualifier" && unplaced.has(source.matchId),
+    );
 
+  const place = (fixtures: readonly Match[]) => {
     for (let offset = 0; offset < fixtures.length; offset += perWave) {
       const wave = fixtures.slice(offset, offset + perWave);
       wave.forEach((match, i) => {
@@ -90,9 +99,22 @@ export function planSchedule(
       });
       cursor = addMinutes(cursor, config.matchDurationMinutes);
     }
-
+    for (const match of fixtures) unplaced.delete(match.id);
     cursor = addMinutes(cursor, config.breakBetweenRoundsMinutes);
+  };
+
+  let left: Match[] = [];
+  for (const roundIndex of [...byRound.keys()].sort((a, b) => a - b)) {
+    left.push(...(byRound.get(roundIndex) ?? []).slice().sort((a, b) => a.order - b.order));
+    for (;;) {
+      const next = left.filter((match) => !waits(match));
+      if (next.length === 0) break;
+      left = left.filter(waits);
+      place(next);
+    }
   }
+  // Fixtures that wait for each other cannot be put right here. They still get a time.
+  if (left.length > 0) place(left);
 
   return slots;
 }

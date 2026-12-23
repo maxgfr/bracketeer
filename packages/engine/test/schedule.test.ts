@@ -68,6 +68,31 @@ describe("planning a schedule", () => {
     expect((final - first) / 60_000).toBe(60);
   });
 
+  it.each([
+    ["a consolation", 4, { kind: "single_elimination", consolation: "full_consolation" }],
+    ["a repechage", 16, { kind: "single_elimination", consolation: "repechage" }],
+    ["a double elimination", 16, { kind: "double_elimination" }],
+  ] as const)("never starts a fixture before the ones that decide its players, in %s", (_name, entrants, stage) => {
+    const driver = new Driver(
+      { score: { kind: "points", target: 13 }, stages: [{ id: "main", ...stage }] },
+      names(entrants),
+    );
+    driver.start("main");
+    const { matches } = driver.state;
+    const plan = planSchedule(matches, { ...schedule, concurrentMatches: 3 });
+    const at = new Map(plan.map((slot) => [slot.matchId, new Date(slot.startsAt).getTime()]));
+    expect(at.size).toBe(matches.length);
+
+    const early = matches.flatMap((m) =>
+      m.sides.flatMap(({ source }) =>
+        source && source.from !== "qualifier" && at.get(m.id)! < at.get(source.matchId)! + 45 * 60_000
+          ? [`${m.id} before ${source.matchId}`]
+          : [],
+      ),
+    );
+    expect(early).toEqual([]);
+  });
+
   it("does not put a walkover on a piste", () => {
     const driver = scheduled(5);
     const byes = driver.state.matches.filter((m) => m.status === "bye");
