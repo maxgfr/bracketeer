@@ -30,6 +30,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Only what passed is published: CI runs beside this workflow, not before it.
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
       - run: pnpm build
 
       # GitHub Pages has no SPA rewrite. The app uses HashRouter so deep links
