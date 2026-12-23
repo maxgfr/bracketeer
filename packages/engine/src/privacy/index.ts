@@ -34,17 +34,24 @@ export function privateFieldKeys(config: TournamentConfig): string[] {
 }
 
 /**
- * Every field key a public copy must not carry: the private ones, and any the
- * log ever defined that is no longer published. Removing a "Phone" column takes
- * it out of the configuration, while the numbers stay in the older events.
+ * Every field key a public copy must not carry: the private ones, any the log
+ * ever defined that is no longer published, and any an entrant holds a value for.
+ * Removing a "Phone" column takes it out of the configuration, and undoing it
+ * takes its definition out of the log, while the numbers stay in the older events.
  */
 export function privateKeysIn(log: EventLog, config: TournamentConfig): string[] {
   const secret = new Set(privateFieldKeys(config));
   const published = new Set(config.entrantFields.filter((f) => !f.private).map((f) => f.key));
+  const add = (key: string) => {
+    if (!published.has(key)) secret.add(key);
+  };
   for (const { event } of log) {
-    if (event.type !== "tournament_created" && event.type !== "config_replaced") continue;
-    for (const field of event.config?.entrantFields ?? []) {
-      if (!published.has(field.key)) secret.add(field.key);
+    if (event.type === "tournament_created" || event.type === "config_replaced") {
+      for (const field of event.config?.entrantFields ?? []) add(field.key);
+    } else if (event.type === "entrant_added") {
+      Object.keys(event.entrant.meta).forEach(add);
+    } else if (event.type === "entrant_updated") {
+      Object.keys(event.patch.meta ?? {}).forEach(add);
     }
   }
   return [...secret];

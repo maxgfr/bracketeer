@@ -152,6 +152,20 @@ describe("a field that was removed from the tournament", () => {
     expect(carried).not.toContain("0799887766");
     expect(carried).toContain("North");
   });
+
+  it("does not either when adding the field was undone", () => {
+    // Undo takes the definition out of the log. The numbers typed since stay.
+    const { entrantFields } = parseConfig(config);
+    let out = appendEvent([], "t", createTournament({ name: "T", config: {}, seed: 1, createdAt: CREATED }), AT);
+    out = appendEvent(out, "t", addEntrant({ id: "a", name: "Ana" }), AT + 1);
+    out = appendEvent(out, "t", { type: "config_replaced", config: { ...parseConfig({}), entrantFields } }, AT + 2);
+    out = appendEvent(out, "other", { type: "entrant_updated", id: "a", patch: { meta: { phone: "0612345678" } } }, AT + 3);
+    const undone = out.filter((e) => e.event.type !== "config_replaced");
+
+    expect(replay(undone).entrants[0]?.meta.phone).toBe("0612345678");
+    expect(JSON.stringify(logFor(undone, replay(undone).config, "watch"))).not.toContain("0612345678");
+    expect(JSON.stringify(logFor(undone, replay(undone).config, "run"))).toContain("0612345678");
+  });
 });
 
 describe("telling the organiser what will be removed", () => {
