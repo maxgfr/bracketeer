@@ -357,6 +357,27 @@ describe("a private field that was removed", () => {
   });
 });
 
+describe("a tournament too large for a link", () => {
+  it("can still be taken away as a file, by whoever runs it or watches it", async () => {
+    // Names nothing can compress, so that a few of them are enough.
+    let n = 1;
+    const letter = () => ((n = (n * 48_271) % 2_147_483_647) % 36).toString(36);
+    const names = Array.from({ length: 300 }, () => Array.from({ length: 160 }, letter).join(""));
+    const user = userEvent.setup();
+    const files = vi.mocked(URL.createObjectURL);
+    files.mockClear();
+    open(build(points, names, { started: false }), "share");
+
+    expect(await screen.findByText(/too large to put in a link/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /download as a file/i }));
+    expect(files).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByText("Someone helping run it"));
+    await user.click(screen.getByRole("button", { name: /download as a file/i }));
+    expect(files).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: /print the sheet/i })).toBeInTheDocument();
+  });
+});
+
 describe("removing a tournament", () => {
   it("can be taken back, since this may be the only copy", async () => {
     const user = userEvent.setup();

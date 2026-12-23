@@ -86,6 +86,14 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
+  /** The copies that last. They are there whether or not the tournament fits in a link. */
+  const copies = (
+    <>
+      <Button onClick={() => download(audience === "run")}>Download as a file</Button>
+      <Button onClick={() => window.print()}>Print the sheet</Button>
+    </>
+  );
+
   return (
     <div className="space-y-12">
       <Section
@@ -123,6 +131,7 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
             <Notice tone="warn">
               This tournament has grown too large to put in a link. Send the file below instead.
             </Notice>
+            <div className="mt-3 flex flex-wrap items-center gap-3">{copies}</div>
           </div>
         ) : (
           <div className="pt-5">
@@ -138,8 +147,7 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
               <Button variant="primary" onClick={() => void copy(shareUrl, "link")}>
                 {copied === "link" ? "Copied" : "Copy link"}
               </Button>
-              <Button onClick={() => download(audience === "run")}>Download as a file</Button>
-              <Button onClick={() => window.print()}>Print the sheet</Button>
+              {copies}
             </div>
 
             {audience === "run" ? (
