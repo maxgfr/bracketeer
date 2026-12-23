@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+# [0.4.0](https://github.com/maxgfr/bracketeer/compare/v0.3.4...v0.4.0) (2026-12-23)
+
+
+### Features
+
+* serve the site from its own domain ([03b532f](https://github.com/maxgfr/bracketeer/commit/03b532ff1088bb7c57a6e757f23ab84d7174cfcf))
+
 ## [0.3.4](https://github.com/maxgfr/bracketeer/compare/v0.3.3...v0.3.4) (2026-12-23)
 
 
