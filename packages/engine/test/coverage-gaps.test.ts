@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { addEntrant, createTournament, reportResult, startStage } from "../src/commands/index.js";
 import { parseConfig } from "../src/domain/config.js";
 import {
   activeEntrants,
@@ -16,6 +17,8 @@ import {
   playedMatches,
   sideEntrantIds,
 } from "../src/domain/entities.js";
+import { replay } from "../src/events/reducer.js";
+import { appendEvent, mergeLogs } from "../src/events/types.js";
 import { buildSingleElimination, grandFinalResetMatch } from "../src/formats/elimination.js";
 import { allocateGroups, groupName, selectQualifiers } from "../src/formats/groups.js";
 import { buildChallenge, ladderOrder, legalChallenges } from "../src/formats/ladder.js";
@@ -93,6 +96,39 @@ describe("challenge ladder", () => {
     expect(fixture.sides[0]?.isHome).toBe(true);
     expect(fixture.roundIndex).toBe(4);
     expect(fixture.label).toBe("Challenge");
+  });
+
+  it("keeps both challenges when two devices add one without seeing each other", () => {
+    const at = 1_700_000_000_000;
+    let base = appendEvent(
+      [],
+      "a",
+      createTournament({
+        name: "Ladder",
+        config: { stages: [{ kind: "ladder", id: "main" }] },
+        seed: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+      at,
+    );
+    startingOrder.forEach((id, i) => {
+      base = appendEvent(base, "a", addEntrant({ id, name: id, seed: i + 1 }), at + 1);
+    });
+    for (const event of startStage(replay(base), "main")) base = appendEvent(base, "a", event, at + 2);
+
+    const play = (actor: string, challenger: string, defender: string) => {
+      const fixture = buildChallenge("main", challenger, defender, 0);
+      const added = appendEvent(base, actor, { type: "round_generated", stageId: "main", roundIndex: 0, matches: [fixture] }, at + 3);
+      return appendEvent(added, actor, reportResult(fixture.id, { kind: "points", scores: [5, 13] }), at + 4);
+    };
+    const one = play("a", "b", "a");
+    const other = play("b", "e", "d");
+
+    const state = replay(mergeLogs(one, other));
+    expect(state.matches.map((m) => m.sides.map((s) => s.entrantId)).sort()).toEqual([["a", "b"], ["d", "e"]]);
+    expect(state.matches.every((m) => m.status === "complete")).toBe(true);
+    expect(ladderOrder(state, "main", startingOrder, true)).toEqual(["b", "a", "c", "e", "d"]);
+    expect(replay(mergeLogs(other, one))).toEqual(state);
   });
 });
 

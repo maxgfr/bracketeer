@@ -73,6 +73,11 @@ export function legalChallenges(
   return order.slice(Math.max(0, rung - range), rung);
 }
 
+/**
+ * A challenge is named after who plays it as well as after its number: two
+ * devices out of reach of each other give the same number to different ones, and
+ * under one name the second would be lost and its result given to the first.
+ */
 export function buildChallenge(
   stageId: StageId,
   challenger: EntrantId,
@@ -80,7 +85,7 @@ export function buildChallenge(
   sequence: number,
 ): Match {
   return draft({
-    id: matchId(stageId, "main", sequence, 0),
+    id: `${matchId(stageId, "main", sequence, 0)}.${challenger}-${defender}`,
     stageId,
     bracket: "main",
     roundIndex: sequence,
