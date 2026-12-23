@@ -277,6 +277,33 @@ function drawPartners(
     }
     teams.push(team);
   }
+  return swapForTheBetter(teams, cost);
+}
+
+/** The last teams get whoever is left: two people change places as long as it suits their teams better. */
+function swapForTheBetter(teams: EntrantId[][], cost: (a: EntrantId, b: EntrantId) => number): EntrantId[][] {
+  /** What `id` costs in a team, in the place of `out`. */
+  const fit = (team: readonly EntrantId[], id: EntrantId, out: EntrantId) =>
+    team.reduce((sum, member) => (member === out ? sum : sum + cost(member, id)), 0);
+
+  // Each swap lowers the total, so this ends on its own. The limit is for very large fields.
+  for (let pass = 0, swapped = true; swapped && pass < 20; pass++) {
+    swapped = false;
+    for (const [t, one] of teams.entries()) {
+      for (const other of teams.slice(t + 1)) {
+        for (let i = 0; i < one.length; i++) {
+          for (let j = 0; j < other.length; j++) {
+            const [a, b] = [one[i] as EntrantId, other[j] as EntrantId];
+            const saved = fit(one, a, a) + fit(other, b, b) - fit(one, b, a) - fit(other, a, b);
+            if (saved < 1e-9) continue;
+            one[i] = b;
+            other[j] = a;
+            swapped = true;
+          }
+        }
+      }
+    }
+  }
   return teams;
 }
 

@@ -481,6 +481,38 @@ describe("partners redrawn each round", () => {
     expect(isStageComplete(driver.state, "main")).toBe(true);
   });
 
+  it("draws teams of three, and nobody meets a partner again while others are left", () => {
+    const three = config(true);
+    const driver = new Driver({ ...three, entrant: { kind: "drawn_team", teamSize: 3, redrawEachRound: true } }, names(12));
+    const rounds = play(driver);
+
+    expect(rounds).toHaveLength(3);
+    for (const round of rounds) {
+      expect(round.map((teams) => teams.map((team) => team.length))).toEqual([[3, 3], [3, 3]]);
+      expect(round.flat(2).sort()).toEqual(names(12));
+    }
+    const partners = rounds.flat(2).flatMap((team) => {
+      const [a, b, c] = team.slice().sort();
+      return [`${a}&${b}`, `${a}&${c}`, `${b}&${c}`];
+    });
+    expect(new Set(partners).size).toBe(partners.length);
+  });
+
+  it("puts the strongest with the weakest when the draw follows the seeds", () => {
+    const [first] = play(new Driver({ ...config(true), pairing: { strategy: "seeded" } }, names(8)));
+    const pairs = first!.flat().map((team) => team.slice().sort().join("&"));
+    expect(pairs.sort()).toEqual(["p01&p08", "p02&p07", "p03&p06", "p04&p05"]);
+  });
+
+  it("has a whole pair sit out when the pairs kept are an odd number", () => {
+    const driver = new Driver(config(false), names(10));
+    const rounds = play(driver);
+    expect(new Set(rounds.flat(2).map((team) => team.slice().sort().join("&"))).size).toBe(5);
+    for (const round of rounds) expect(round.flat(2)).toHaveLength(8);
+    const out = driver.state.matches.filter((m) => m.status === "bye").map((m) => m.sides[0]?.entrantId);
+    expect(new Set(out).size).toBe(6);
+  });
+
   it("gives each partner the score of the pair", () => {
     const driver = new Driver(config(true), names(8));
     driver.start("main");
