@@ -157,6 +157,34 @@ describe("an update", () => {
   });
 });
 
+describe("an update cut short", () => {
+  it("does not cost the copy an earlier version of the worker kept", async () => {
+    const b = browser();
+    // What the first version of the worker had stored.
+    b.stores.set(
+      "bracketeer-v1",
+      new Map([
+        [SCOPE, new Response(pageOf("one"))],
+        [`${SCOPE}index.html`, new Response(pageOf("one"))],
+        [`${SCOPE}assets/index-one.js`, new Response("code one")],
+      ]),
+    );
+    b.publish("two");
+    b.network.files.delete(`${SCOPE}assets/index-two.js`);
+    await b.install();
+
+    b.network.down = true;
+    expect((await b.visit()).text).toBe(pageOf("one"));
+    expect((await b.load("assets/index-one.js")).text).toBe("code one");
+
+    // Once the update is complete, the old copy goes.
+    b.network.down = false;
+    b.publish("two");
+    expect((await b.visit()).text).toBe(pageOf("two"));
+    expect([...b.stores.keys()]).toEqual(["bracketeer-v2"]);
+  });
+});
+
 describe("the origin is shared", () => {
   it("leaves the caches and the pages of the other sites alone", async () => {
     const b = browser();

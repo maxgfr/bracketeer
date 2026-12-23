@@ -27,6 +27,22 @@ const PAGE = new URL("index.html", SCOPE).href;
 /** Files the build names after their content: the same address never changes. */
 const isAsset = (url) => url.startsWith(`${SCOPE}assets/`);
 
+/**
+ * What an earlier version of this worker kept, until this one has a page of its
+ * own: an update cut short in the middle must not cost the copy that works.
+ */
+async function earlier(...addresses) {
+  for (const key of await caches.keys()) {
+    if (!key.startsWith(OURS) || key === CACHE) continue;
+    const cache = await caches.open(key);
+    for (const address of addresses) {
+      const kept = await cache.match(address);
+      if (kept) return kept;
+    }
+  }
+  return undefined;
+}
+
 /** Keep a page with every file it names. Throws, and keeps nothing of it, when one is missing. */
 async function keep(response) {
   const cache = await caches.open(CACHE);
@@ -78,7 +94,7 @@ self.addEventListener("activate", (event) => {
 
 async function page(event) {
   const cache = await caches.open(CACHE);
-  const kept = await cache.match(PAGE);
+  const kept = (await cache.match(PAGE)) ?? (await earlier(SCOPE, PAGE));
 
   const fresh = fetch(event.request).then(async (response) => {
     if (response.status >= 500 && kept) throw new Error(String(response.status));
@@ -100,7 +116,7 @@ async function file(event) {
   const { request } = event;
   const cache = await caches.open(CACHE);
   if (isAsset(request.url)) {
-    const kept = await cache.match(request.url);
+    const kept = (await cache.match(request.url)) ?? (await earlier(request.url));
     if (kept) return kept;
   }
   try {
@@ -108,7 +124,7 @@ async function file(event) {
     if (response.ok) event.waitUntil(cache.put(request.url, response.clone()));
     return response;
   } catch {
-    return (await cache.match(request.url)) ?? Response.error();
+    return (await cache.match(request.url)) ?? (await earlier(request.url)) ?? Response.error();
   }
 }
 
