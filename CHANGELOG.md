@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.1](https://github.com/maxgfr/bracketeer/compare/v0.4.0...v0.4.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **web:** stop asking for entrants that are already there ([8c945cc](https://github.com/maxgfr/bracketeer/commit/8c945ccf0c97e13f43c9cade0a2bef6a5719e32c))
+
 # [0.4.0](https://github.com/maxgfr/bracketeer/compare/v0.3.4...v0.4.0) (2026-12-23)
 
 
