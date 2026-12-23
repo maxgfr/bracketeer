@@ -2,6 +2,25 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.3.4](https://github.com/maxgfr/bracketeer/compare/v0.3.3...v0.3.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **cli:** undo a correction together with the scores it cleared ([e8d0bf0](https://github.com/maxgfr/bracketeer/commit/e8d0bf004fa953c345ba66116838d495439aafaf))
+* **engine:** clear the later scores a corrected result no longer belongs to ([e7910a4](https://github.com/maxgfr/bracketeer/commit/e7910a451205e24f5e88584b5bc35dfc89830b8c))
+* **engine:** draw larger teams without repeating partners ([c30121e](https://github.com/maxgfr/bracketeer/commit/c30121e36953a406f7d40c017edf8ef55af79c4f))
+* **engine:** draw partners each round when the rules ask for them ([cb189f4](https://github.com/maxgfr/bracketeer/commit/cb189f47d704184fcc7124dd555a131eb655ab3b))
+* **engine:** keep both ladder challenges made on two devices apart ([f2d110c](https://github.com/maxgfr/bracketeer/commit/f2d110cb426a78e6640b31ec32899735fde41808))
+* **engine:** keep numbers private after the field that held them is undone ([0d3faab](https://github.com/maxgfr/bracketeer/commit/0d3faab35f5507d9e525e6e7a7c6f140f875f55e))
+* **engine:** schedule a fixture after the ones that decide its players ([a142e9f](https://github.com/maxgfr/bracketeer/commit/a142e9fe348a7c55ff70cc8af73f4cabab1bbc18))
+* **web:** keep private fields when a watch tab saves the same tournament ([6783c12](https://github.com/maxgfr/bracketeer/commit/6783c1271867e66908ac8595801570578d89ee2a))
+* **web:** keep the offline copy when an update is cut short ([b9c9229](https://github.com/maxgfr/bracketeer/commit/b9c9229e0d10165c6cdf808e338ddfe55dbb96cb))
+* **web:** let a newer link take back a score its reader had already seen ([176a34b](https://github.com/maxgfr/bracketeer/commit/176a34b48cfcdb73a52df26d4c7778b43f494492))
+* **web:** offer the file and the printed sheet when a tournament outgrows a link ([973997e](https://github.com/maxgfr/bracketeer/commit/973997e88e0c6f87a3942a5c3e631f6619169816))
+* **web:** put scores left in localStorage together with the database copy ([625b4ff](https://github.com/maxgfr/bracketeer/commit/625b4ff62a0498312d82a5613ab90f73cdcca985))
+* **web:** refuse a way of recording that no longer reads the results of a final ([b56d530](https://github.com/maxgfr/bracketeer/commit/b56d5306cb0c207e48e51ad8efe808f1960c274b))
+
 ## [0.3.3](https://github.com/maxgfr/bracketeer/compare/v0.3.2...v0.3.3) (2026-12-23)
 
 
