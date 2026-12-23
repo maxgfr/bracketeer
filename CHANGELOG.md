@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.2](https://github.com/maxgfr/bracketeer/compare/v0.4.1...v0.4.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **engine:** stop drawing somebody who has withdrawn ([eed9a78](https://github.com/maxgfr/bracketeer/commit/eed9a7882841ea007fd357625f879cc80aa47def))
+
 ## [0.4.1](https://github.com/maxgfr/bracketeer/compare/v0.4.0...v0.4.1) (2026-12-23)
 
 
