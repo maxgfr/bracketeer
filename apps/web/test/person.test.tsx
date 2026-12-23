@@ -293,16 +293,22 @@ describe("the calendar, west of Greenwich", () => {
     if (zone === undefined) delete process.env.TZ;
   });
 
-  it("lists an evening fixture under the day it is played", async () => {
+  it("lists fixtures under the day they are played, at noon as in the evening", async () => {
     process.env.TZ = "America/New_York";
-    const log = build(points, ["Ana", "Ben"]);
-    const match = replay(log).matches[0]!;
-    // 20:30 on Saturday 13 June in New York is already Sunday in UTC.
-    const scheduledAt = "2026-06-14T00:30:00.000Z";
-    open(appendEvent(log, "test", { type: "match_scheduled", matchId: match.id, scheduledAt, venueId: null }, AT + 50), "calendar");
+    let log = build(points, four);
+    const [first, second] = replay(log).matches;
+    // Noon and 20:30 on Saturday 13 June in New York. The second is already
+    // Sunday in UTC, and midnight UTC on the 13th is still Friday there.
+    for (const [match, scheduledAt] of [[first!, "2026-06-13T16:00:00.000Z"], [second!, "2026-06-14T00:30:00.000Z"]] as const) {
+      log = appendEvent(log, "test", { type: "match_scheduled", matchId: match.id, scheduledAt, venueId: null }, AT + 50);
+    }
+    open(log, "calendar");
 
-    const expected = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date(2026, 5, 13, 12));
-    expect(screen.getByRole("heading", { name: expected })).toBeInTheDocument();
+    const day = (date: number) =>
+      new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date(2026, 5, date, 12));
+    const heading = screen.getByRole("heading", { name: day(13) });
+    expect(within(heading.closest("section") as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("heading", { name: day(12) })).not.toBeInTheDocument();
   });
 });
 
