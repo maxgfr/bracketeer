@@ -29,6 +29,7 @@ import {
 import { useMemo, useState } from "react";
 import { Button, Field, inputClass, Notice, Section } from "../../components/Sheet.js";
 import { embedLink, embedSnippet, shareLink } from "../../lib/share.js";
+import { undoneIn } from "../../lib/storage.js";
 import type { PeerState } from "../../sync/PeerBar.js";
 import { slug } from "./Calendar.js";
 import type { Store } from "../Tournament.js";
@@ -51,6 +52,7 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
         audience,
         writeKey: store.writeKey,
         live: peers.status === "live",
+        undone: undoneIn(id),
       }),
     [id, log, state.config, audience, store.writeKey, peers.status],
   );

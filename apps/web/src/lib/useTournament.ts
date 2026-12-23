@@ -95,6 +95,8 @@ export function useTournament(
   fromLink?: EventLog,
   /** The key from the address, when the link carried one. */
   keyFromLink?: string,
+  /** Ids of the events that had been undone when the link was made. */
+  undoneInLink: readonly string[] = [],
 ): TournamentStore {
   const actor = useMemo(() => actorId(), []);
 
@@ -115,24 +117,27 @@ export function useTournament(
    * the address, and demoting a helper to a spectator overnight would be worse
    * than useless.
    */
-  const [{ writeKey, canPush, readOnly }] = useState(() => {
+  const [{ writeKey, canPush, readOnly, believes }] = useState(() => {
     if (keyFromLink) {
+      const before = storedWriteKey(id);
       rememberWriteKey(id, keyFromLink);
-      return { writeKey: keyFromLink, canPush: true, readOnly: false };
+      const believes = before === null || before === keyFromLink;
+      return { writeKey: keyFromLink, canPush: true, readOnly: false, believes };
     }
 
     const held = storedWriteKey(id);
-    if (held) return { writeKey: held, canPush: true, readOnly: false };
+    if (held) return { writeKey: held, canPush: true, readOnly: false, believes: false };
 
     // A copy that came by watch link stays one on the next visit, when the
     // address no longer says so.
     const watching = isWatching(id);
     // A link that carried the tournament but no key is somebody watching.
     if (watching || (fromLink && fromLink.length > 0)) {
-      return { writeKey: "", canPush: false, readOnly: watching || loadLog(id) === null };
+      const readOnly = watching || loadLog(id) === null;
+      return { writeKey: "", canPush: false, readOnly, believes: readOnly };
     }
 
-    return { writeKey: writeKeyFor(id), canPush: true, readOnly: false };
+    return { writeKey: writeKeyFor(id), canPush: true, readOnly: false, believes: false };
   });
 
   /**
@@ -147,9 +152,13 @@ export function useTournament(
    * events with a total order, so the union is exactly what both devices should
    * have, and no event can be lost by it.
    *
-   * What was undone here stays undone, whatever an older link still carries. And
-   * an organiser link fills in the private fields a watch link had left out: same
-   * events, so its version of everybody else's goes first.
+   * What was undone here stays undone, whatever an older link still carries. What
+   * was undone elsewhere goes from a copy that only watches, or when the link
+   * carries this tournament's own key: anybody can write a link, and it must not
+   * take scores away from the person who runs the tournament.
+   *
+   * And an organiser link fills in the private fields a watch link had left out:
+   * same events, so its version of everybody else's goes first.
    */
   const [log, setLog] = useState<EventLog>(() => {
     const local = loadLog(id) ?? [];
@@ -157,9 +166,12 @@ export function useTournament(
     const merged = keyFromLink
       ? mergeLogs(local.filter((e) => e.actor === actor), mergeLogs(link, local))
       : mergeLogs(local, link);
-    const without = undoneIn(id);
+    const gone = believes ? undoneInLink.filter((one) => !one.startsWith(`${actor}:`)) : [];
+    const without = new Set([...undoneIn(id), ...gone]);
     const next = merged.filter((e) => !without.has(e.id));
-    return canReplay(next) ? next : local;
+    if (!canReplay(next)) return local;
+    for (const one of gone) undoneIn(id).add(one);
+    return next;
   });
   const [persisted, setPersisted] = useState(true);
   const [refused, setRefused] = useState(false);

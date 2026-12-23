@@ -20,7 +20,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
 import { decode, encode } from "../src/lib/codec.js";
-import { embedSnippet } from "../src/lib/share.js";
+import { embedSnippet, shareLink } from "../src/lib/share.js";
 
 const AT = 1_700_000_000_000;
 const four = ["Ana", "Ben", "Cleo", "Dan"];
@@ -281,6 +281,47 @@ describe("a watch link", () => {
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("button", { name: /enter the score/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Go live" })).not.toBeInTheDocument();
+  });
+
+  describe("after a score was taken back", () => {
+    const before = build(points, four);
+    const matchId = replay(before).matches[0]!.id;
+    const scored = appendEvent(before, "test", { type: "result_reported", matchId, result: { kind: "points", scores: [13, 4] } }, AT + 50);
+    const undone = scored.filter((e) => !before.includes(e)).map((e) => e.id);
+    const link = (id: string, log: EventLog, gone: string[] = []) => {
+      const { config } = replay(log);
+      const { url } = shareLink({ id, log, config, audience: "watch", writeKey: "", live: false, undone: gone });
+      return url.slice(url.indexOf("#"));
+    };
+
+    it("no longer shows it to somebody who had seen it", async () => {
+      window.location.hash = link("returning", scored);
+      const { unmount } = render(<App />);
+      expect(await screen.findByText(/1 played/i)).toBeInTheDocument();
+      unmount();
+
+      window.location.hash = link("returning", before, undone);
+      const again = render(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByText(/1 played/i)).not.toBeInTheDocument();
+      await waitFor(() => expect(stored("returning").some((e) => e.event.type === "result_reported")).toBe(false));
+      again.unmount();
+
+      // The older link, still in the chat, does not bring it back.
+      window.location.hash = link("returning", scored);
+      render(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByText(/1 played/i)).not.toBeInTheDocument();
+    });
+
+    it("takes nothing away from the person who runs the tournament", async () => {
+      // Anybody can write such a link.
+      store("own", scored);
+      localStorage.setItem("bracketeer.key.own", "organiserkey01");
+      window.location.hash = link("own", before, undone);
+      render(<App />);
+      expect(await screen.findByText(/1 played/i)).toBeInTheDocument();
+    });
   });
 
   it("can be turned into a tournament of one's own", async () => {

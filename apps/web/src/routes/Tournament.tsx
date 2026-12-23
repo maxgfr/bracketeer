@@ -16,10 +16,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { Masthead } from "../components/Masthead.js";
 import { Button, Notice } from "../components/Sheet.js";
-import { decode } from "../lib/codec.js";
+import { decode, decodeUndone } from "../lib/codec.js";
 import { STAGE_LABELS } from "../lib/format.js";
 import { shareLink } from "../lib/share.js";
-import { randomId, saveLog } from "../lib/storage.js";
+import { randomId, saveLog, undoneIn } from "../lib/storage.js";
 import { useTournament } from "../lib/useTournament.js";
 import { PeerBar, usePeers, type PeerState } from "../sync/PeerBar.js";
 import { CalendarPanel } from "./panels/Calendar.js";
@@ -101,7 +101,10 @@ function TournamentPage({ id }: { id: string }) {
     () => new URLSearchParams(location.search).get("k") ?? undefined,
   );
 
-  const store = useTournament(id, fromLink, keyFromLink);
+  /** What was taken back before the link was made, which this device may still have. */
+  const [undoneInLink] = useState(() => decodeUndone(new URLSearchParams(location.search).get("u") ?? ""));
+
+  const store = useTournament(id, fromLink, keyFromLink, undoneInLink);
   const peers = usePeers(store);
   const { state } = store;
 
@@ -336,6 +339,7 @@ function ShareLinkButton({ store }: { store: Store }) {
       audience: "watch",
       writeKey: store.writeKey,
       live: false,
+      undone: undoneIn(store.id),
     });
     if (!url) return;
 

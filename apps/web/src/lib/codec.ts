@@ -8,8 +8,10 @@
 import {
   decodeLog,
   encodeLog,
+  fromBase64Url,
   fromJsonFile,
   replay,
+  toBase64Url,
   type Compressor,
   type DomainEvent,
   type EventLog,
@@ -39,6 +41,44 @@ export function decodeFile(text: string) {
     throw new Error("This Bracketeer file is damaged, so it was not opened. Nothing else has changed.");
   }
   return log;
+}
+
+/**
+ * The ids of undone events, for a link.
+ *
+ * A link only shows what is left, so somebody who has the undone event already
+ * could not tell it was taken back. Runs of numbers, since one press of a button
+ * can be many events: `[actor, first, last]`.
+ */
+export function encodeUndone(ids: Iterable<string>): string {
+  const runs: [string, number, number][] = [];
+  const parts = [...ids].map((id) => [id.slice(0, id.lastIndexOf(":")), Number(id.slice(id.lastIndexOf(":") + 1))] as const);
+  for (const [actor, seq] of parts.sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1))) {
+    const last = runs[runs.length - 1];
+    if (last && last[0] === actor && seq === last[2] + 1) last[2] = seq;
+    else runs.push([actor, seq, seq]);
+  }
+  if (runs.length === 0) return "";
+  return toBase64Url(compressor.deflate(new TextEncoder().encode(JSON.stringify(runs))));
+}
+
+/** More than a tournament can undo, and few enough for a made-up link not to fill the memory. */
+const MOST_UNDONE = 20_000;
+
+/** Empty when the link carries none, or something else: a link opens without it. */
+export function decodeUndone(encoded: string): string[] {
+  const ids: string[] = [];
+  try {
+    const runs = JSON.parse(new TextDecoder().decode(compressor.inflate(fromBase64Url(encoded)))) as unknown[];
+    for (const run of runs) {
+      const [actor, first, last] = run as [unknown, number, number];
+      if (!isText(actor) || !Number.isInteger(first) || !Number.isInteger(last)) continue;
+      for (let seq = first; seq <= last && ids.length < MOST_UNDONE; seq += 1) ids.push(`${actor}:${seq}`);
+    }
+  } catch {
+    return [];
+  }
+  return ids;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

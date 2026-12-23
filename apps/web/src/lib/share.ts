@@ -12,7 +12,7 @@
  */
 
 import { logFor, urlSizeVerdict, type Audience, type EventLog, type TournamentConfig, type UrlSizeVerdict } from "@bracketeer/engine";
-import { encode } from "./codec.js";
+import { encode, encodeUndone } from "./codec.js";
 
 export interface ShareTarget {
   id: string;
@@ -23,6 +23,8 @@ export interface ShareTarget {
   writeKey: string;
   /** Whether this device currently has live sync on. */
   live: boolean;
+  /** Ids of the events that were taken back, so a returning reader loses them too. */
+  undone?: Iterable<string>;
 }
 
 export interface ShareLink {
@@ -40,11 +42,13 @@ function origin(): string {
 }
 
 export function shareLink(target: ShareTarget): ShareLink {
-  const { id, log, config, audience, writeKey, live } = target;
+  const { id, log, config, audience, writeKey, live, undone = [] } = target;
 
   let encoded: string;
+  let gone: string;
   try {
     encoded = encode(logFor(log, config, audience));
+    gone = encodeUndone(undone);
   } catch {
     return TOO_LONG;
   }
@@ -57,9 +61,10 @@ export function shareLink(target: ShareTarget): ShareLink {
   const invitation = audience === "run" && live ? "&live=1" : "";
 
   return {
-    url: `${origin()}#/t/${id}?d=${encoded}${invitation}${key}`,
+    // Earlier versions do not know `u`, and read the rest as they always did.
+    url: `${origin()}#/t/${id}?d=${encoded}${gone ? `&u=${gone}` : ""}${invitation}${key}`,
     encoded,
-    verdict: urlSizeVerdict(encoded),
+    verdict: urlSizeVerdict(encoded + gone),
   };
 }
 
