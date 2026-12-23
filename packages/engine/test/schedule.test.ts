@@ -156,6 +156,24 @@ describe("calendar export", () => {
     expect(ics).toContain("Carla\\, Dee");
   });
 
+  it("keeps two tournaments apart in one calendar", () => {
+    // A calendar replaces an event whose UID it already holds.
+    const uids = (seed: number) => {
+      const state = scheduled(4).state;
+      return toIcs({ ...state, seed }).match(/UID:[^\r]+/g) ?? [];
+    };
+    expect(uids(1).filter((uid) => uids(2).includes(uid))).toEqual([]);
+  });
+
+  it("folds long lines at 75 octets without cutting an emoji in two", () => {
+    const state = scheduled(4).state;
+    const ics = toIcs({ ...state, name: "🏆".repeat(40) });
+    const encoder = new TextEncoder();
+    for (const line of ics.split("\r\n")) expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+    expect(ics.replace(/\r\n /g, "")).toContain("🏆".repeat(40));
+    expect(new TextDecoder().decode(encoder.encode(ics))).toBe(ics);
+  });
+
   it("skips fixtures that have no date yet", () => {
     const driver = new Driver({ stages: [{ kind: "round_robin", id: "l" }] }, names(4));
     driver.start("l");

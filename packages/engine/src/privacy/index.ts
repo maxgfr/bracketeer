@@ -34,6 +34,23 @@ export function privateFieldKeys(config: TournamentConfig): string[] {
 }
 
 /**
+ * Every field key a public copy must not carry: the private ones, and any the
+ * log ever defined that is no longer published. Removing a "Phone" column takes
+ * it out of the configuration, while the numbers stay in the older events.
+ */
+export function privateKeysIn(log: EventLog, config: TournamentConfig): string[] {
+  const secret = new Set(privateFieldKeys(config));
+  const published = new Set(config.entrantFields.filter((f) => !f.private).map((f) => f.key));
+  for (const { event } of log) {
+    if (event.type !== "tournament_created" && event.type !== "config_replaced") continue;
+    for (const field of event.config?.entrantFields ?? []) {
+      if (!published.has(field.key)) secret.add(field.key);
+    }
+  }
+  return [...secret];
+}
+
+/**
  * A log with private values removed.
  *
  * Works on the events rather than the replayed state, because the log is what
@@ -100,7 +117,7 @@ export function redactPrivate(log: EventLog, privateKeys: readonly string[]): Ev
  */
 export function logFor(log: EventLog, config: TournamentConfig, audience: Audience): EventLog {
   if (audience === "run") return log;
-  return redactPrivate(log, privateFieldKeys(config));
+  return redactPrivate(log, privateKeysIn(log, config));
 }
 
 /** True when anything would actually be removed, so the UI can say so honestly. */

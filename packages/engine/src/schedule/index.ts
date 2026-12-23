@@ -180,18 +180,26 @@ function icsTimestamp(iso: string): string {
 
 /** Escape the characters iCalendar treats specially, and fold long lines. */
 function icsText(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+  return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n?|\n/g, "\\n");
 }
 
+/** Lines of at most 75 octets, never cutting a character (or an emoji) in two. */
 function fold(line: string): string[] {
-  if (line.length <= 75) return [line];
-  const out: string[] = [line.slice(0, 75)];
-  let rest = line.slice(75);
-  while (rest.length > 74) {
-    out.push(` ${rest.slice(0, 74)}`);
-    rest = rest.slice(74);
+  const encoder = new TextEncoder();
+  const out: string[] = [];
+  let current = "";
+  let size = 0;
+  for (const character of line) {
+    const width = encoder.encode(character).length;
+    if (size + width > 75) {
+      out.push(current);
+      current = " ";
+      size = 1;
+    }
+    current += character;
+    size += width;
   }
-  if (rest.length > 0) out.push(` ${rest}`);
+  out.push(current);
   return out;
 }
 
@@ -208,7 +216,7 @@ export function toIcs(state: TournamentState, matches: readonly Match[] = state.
     "VERSION:2.0",
     "PRODID:-//Bracketeer//EN",
     "CALSCALE:GREGORIAN",
-    `X-WR-CALNAME:${icsText(state.name)}`,
+    ...fold(`X-WR-CALNAME:${icsText(state.name)}`),
   ];
 
   const duration = state.config.schedule.matchDurationMinutes;
@@ -221,7 +229,9 @@ export function toIcs(state: TournamentState, matches: readonly Match[] = state.
 
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${match.id}@bracketeer`,
+      // Fixture ids repeat from one tournament to the next, and a calendar
+      // replaces an event whose UID it already has.
+      `UID:${match.id}.${state.seed}@bracketeer`,
       `DTSTAMP:${icsTimestamp(state.createdAt || match.scheduledAt)}`,
       `DTSTART:${icsTimestamp(match.scheduledAt)}`,
       `DTEND:${icsTimestamp(addMinutes(match.scheduledAt, duration))}`,

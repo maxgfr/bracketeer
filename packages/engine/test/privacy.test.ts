@@ -137,6 +137,23 @@ describe("the copy an audience gets", () => {
   });
 });
 
+describe("a field that was removed from the tournament", () => {
+  it("does not take its values public with it", () => {
+    // Removing the "Phone" column before sharing is what a careful organiser
+    // does. The numbers are still in the older events.
+    const without = {
+      ...parseConfig(config),
+      entrantFields: parseConfig(config).entrantFields.filter((f) => f.key !== "phone"),
+    };
+    const out = appendEvent(log(), "t", { type: "config_replaced", config: without }, AT + 99);
+    const carried = JSON.stringify(logFor(out, replay(out).config, "watch"));
+
+    expect(carried).not.toContain("0612345678");
+    expect(carried).not.toContain("0799887766");
+    expect(carried).toContain("North");
+  });
+});
+
 describe("telling the organiser what will be removed", () => {
   const secret = privateFieldKeys(parseConfig(config));
 

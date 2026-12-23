@@ -104,15 +104,23 @@ export function mergeLogs(a: EventLog, b: EventLog): EventEnvelope[] {
   return sortLog([...byId.values()]);
 }
 
-/** Append an event to a log, assigning it a sequence number and Lamport stamp. */
+/**
+ * Append an event to a log, assigning it a sequence number and Lamport stamp.
+ *
+ * `afterSeq` is the highest number this actor has already used, when that is
+ * more than the log shows: an undone event leaves the log but not the devices
+ * that already have it, and giving its number to another event would make them
+ * keep the old one.
+ */
 export function appendEvent(
   log: EventLog,
   actor: string,
   event: DomainEvent,
   now: number,
+  afterSeq = 0,
 ): EventEnvelope[] {
   let maxLamport = 0;
-  let maxSeq = 0;
+  let maxSeq = afterSeq;
   for (const envelope of log) {
     if (envelope.lamport > maxLamport) maxLamport = envelope.lamport;
     if (envelope.actor === actor && envelope.seq > maxSeq) maxSeq = envelope.seq;
