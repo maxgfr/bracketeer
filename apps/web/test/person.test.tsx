@@ -196,6 +196,19 @@ describe("the rules, typed", () => {
     expect(screen.getByLabelText(/a result is recorded as/i)).toHaveValue("points");
   });
 
+  it("refuses it after a final too, where nobody waits for the winner", async () => {
+    const user = userEvent.setup();
+    open(build(points, ["Ana", "Ben"]));
+    await record(user, "13", "4");
+    await user.click(screen.getByRole("link", { name: "Rules" }));
+    await user.selectOptions(screen.getByLabelText(/a result is recorded as/i), "sets");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/was not applied/i);
+    expect(screen.getByLabelText(/a result is recorded as/i)).toHaveValue("points");
+    await user.click(screen.getByRole("link", { name: "Fixtures" }));
+    expect(screen.getByText(/1 played/i)).toBeInTheDocument();
+  });
+
   it("applies the raw text without putting back what was changed above it", async () => {
     const user = userEvent.setup();
     open(build(points, four, { started: false }), "rules");

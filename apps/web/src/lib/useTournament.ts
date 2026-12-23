@@ -18,6 +18,7 @@ import {
   type TournamentState,
 } from "@bracketeer/engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readResults } from "./codec.js";
 import {
   actorId,
   combineTabs,
@@ -76,7 +77,7 @@ function stateOf(log: EventLog): TournamentState {
 /** Rules can contradict what was already recorded, and then there is no state to show. */
 function canReplay(log: EventLog): boolean {
   try {
-    stateOf(log);
+    readResults(stateOf(log));
     return true;
   } catch {
     return false;

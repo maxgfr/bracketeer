@@ -10,11 +10,13 @@ import {
   encodeLog,
   fromBase64Url,
   fromJsonFile,
+  outcomeOfMatch,
   replay,
   toBase64Url,
   type Compressor,
   type DomainEvent,
   type EventLog,
+  type TournamentState,
 } from "@bracketeer/engine";
 import { deflateSync, inflateSync } from "fflate";
 
@@ -110,6 +112,14 @@ function isSoundEvent(event: DomainEvent | null | undefined): boolean {
 }
 
 /**
+ * Reads every result by the rules, as the tables and ratings do. Throws when they
+ * contradict each other: replaying alone only reads the ones somebody waits for.
+ */
+export function readResults(state: TournamentState): void {
+  for (const match of state.matches) outcomeOfMatch(match, state.config.score);
+}
+
+/**
  * Whether a log from outside — a link, a file, another device — can be used.
  *
  * The interface reads a log while it draws, so one that cannot be replayed would
@@ -120,7 +130,7 @@ export function isSound(log: EventLog): boolean {
     const numbers = log.every((e) => [e.seq, e.lamport, e.at].every(Number.isFinite));
     if (log.length === 0 || !numbers) return false;
     if (!log.every((e) => isText(e.id) && isText(e.actor) && isSoundEvent(e.event))) return false;
-    replay(log);
+    readResults(replay(log));
     return true;
   } catch {
     return false;
