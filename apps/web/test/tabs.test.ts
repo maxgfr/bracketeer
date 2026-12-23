@@ -106,6 +106,29 @@ describe("two tabs", () => {
   });
 });
 
+describe("a start where the database would not open", () => {
+  it("does not lose the scores that went to localStorage meanwhile", async () => {
+    const factory = new IDBFactory();
+    const before = await tab(factory);
+    const me = before.actorId();
+    const base = appendEvent(start(me), me, enter("Undone"), AT + 1);
+    await before.saveLog("t", base, about);
+    // The same tournament goes on without IndexedDB, from an organiser link.
+    localStorage.setItem("bracketeer.log.t", JSON.stringify(appendEvent(start(me), "helper", enter("Marie"), AT + 2)));
+    localStorage.setItem("bracketeer.undone.t", JSON.stringify([`${me}:2`]));
+
+    const later = await tab(factory);
+    expect(replay(later.loadLog("t") ?? []).entrants.map((e) => e.name)).toEqual(["Marie"]);
+    expect(later.listTournaments()).toMatchObject([{ id: "t", entrants: 1 }]);
+    expect(localStorage.getItem("bracketeer.log.t")).toBeNull();
+
+    // And the next start reads the same from the database alone.
+    const again = await tab(factory);
+    expect(replay(again.loadLog("t") ?? []).entrants.map((e) => e.name)).toEqual(["Marie"]);
+    expect(again.undoneIn("t").has(`${me}:2`)).toBe(true);
+  });
+});
+
 describe("a tournament an earlier version dropped from the list", () => {
   it("is listed again, because its log is still there", async () => {
     const factory = new IDBFactory();

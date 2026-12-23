@@ -294,19 +294,41 @@ export async function initStorage(factory: IDBFactory | undefined = globalThis.i
 
   const legacy = legacyTournaments();
   if (legacy.logs.size === 0) return;
-  // A log already in IndexedDB is the newer copy: the leftover is only removed.
-  const moved = [...legacy.logs].filter(([id]) => !logs.has(id));
-  for (const [id, log] of moved) logs.set(id, log);
-  const known = new Set(db.index.map((t) => t.id));
-  db.index = [...db.index, ...legacy.index.filter((t) => !known.has(t.id) && logs.has(t.id))];
-  const next = db.index;
+  // Both can hold scores the other does not: a start where IndexedDB would not
+  // open went on in localStorage. So the two are put together.
+  const moved: string[] = [];
+  const written: string[] = [];
+  for (const [id, log] of legacy.logs) {
+    const stored = logs.get(id);
+    try {
+      const gone = readJson<unknown>(`${UNDONE_PREFIX}${id}`, []);
+      const without = new Set([...undoneIn(id), ...(Array.isArray(gone) ? (gone as string[]) : [])]);
+      const both = stored ? combineTabs(stored, log, without) : log;
+      if (!stored || !sameEvents(stored, both)) {
+        const entry = summarise(id, both);
+        // Together they make no sense: each stays where it is.
+        if (stored && !entry) continue;
+        logs.set(id, both);
+        written.push(id);
+        index = index.map((t) => (t.id === id && entry ? { ...t, ...entry } : t));
+      }
+      undone.set(id, without);
+      moved.push(id);
+    } catch {
+      continue;
+    }
+  }
+  const known = new Set(index.map((t) => t.id));
+  db.index = index = [...index, ...legacy.index.filter((t) => !known.has(t.id) && logs.has(t.id))];
   const ok = await transact((logStore, meta) => {
-    for (const [id, log] of moved) logStore.put(log, id);
-    meta.put(next, INDEX_KEY);
+    for (const id of written) logStore.put(logs.get(id), id);
+    for (const id of moved) if (undoneIn(id).size > 0) meta.put([...undoneIn(id)], `${UNDONE_PREFIX}${id}`);
+    meta.put(index, INDEX_KEY);
   });
   // The old keys are this app's own: removed only once IndexedDB holds a copy.
   if (ok) {
-    for (const key of [...[...legacy.logs.keys()].map((id) => `${LOG_PREFIX}${id}`), INDEX_KEY]) {
+    const keys = moved.flatMap((id) => [`${LOG_PREFIX}${id}`, `${UNDONE_PREFIX}${id}`]);
+    for (const key of [...keys, INDEX_KEY]) {
       try {
         localStorage.removeItem(key);
       } catch {
