@@ -7,13 +7,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const SCOPE = "https://maxgfr.github.io/bracketeer/";
+const SCOPE = "https://bracketeer.maxgfr.fr/";
 const code = readFileSync(join(import.meta.dirname, "../public/sw.js"), "utf8");
 
 type Handler = (event: unknown) => void;
 
 function pageOf(version: string): string {
-  return `<script type="module" src="/bracketeer/assets/index-${version}.js"></script><link rel="icon" href="./icon.svg">`;
+  return `<script type="module" src="/assets/index-${version}.js"></script><link rel="icon" href="./icon.svg">`;
 }
 
 function browser() {
@@ -90,6 +90,7 @@ function browser() {
       await fire("activate");
     },
     visit: () => fire("fetch", { url: SCOPE, mode: "navigate" }),
+    navigate: (path: string) => fire("fetch", { url: new URL(path, SCOPE).href, mode: "navigate" }),
     load: (path: string) => fire("fetch", { url: new URL(path, SCOPE).href, mode: "cors" }),
   };
 }
@@ -185,7 +186,7 @@ describe("an update cut short", () => {
   });
 });
 
-describe("the origin is shared", () => {
+describe("what is not this app's", () => {
   it("leaves the caches and the pages of the other sites alone", async () => {
     const b = browser();
     b.stores.set("cursus-v3", new Map([["https://maxgfr.github.io/cursus/", new Response("cursus")]]));
@@ -197,5 +198,14 @@ describe("the origin is shared", () => {
     expect([...b.stores.keys()].sort()).toEqual(["bracketeer-v2", "cursus-v3"]);
     const other = await b.load("https://maxgfr.github.io/cursus/app.js");
     expect(other.handled).toBe(false);
+  });
+
+  it("does not take the page that brings the data over for the app", async () => {
+    const b = browser();
+    b.publish("one");
+    await b.install();
+    expect((await b.navigate("move.html")).handled).toBe(false);
+    expect((await b.navigate("move.html?a=b")).handled).toBe(false);
+    expect((await b.navigate("unknown")).handled).toBe(true);
   });
 });

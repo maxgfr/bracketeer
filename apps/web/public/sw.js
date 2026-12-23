@@ -14,8 +14,8 @@
 
 const CACHE = "bracketeer-v2";
 
-// maxgfr.github.io serves many apps from one origin, and Cache Storage belongs
-// to the origin: this worker only ever touches caches named after this app.
+// Cache Storage belongs to the origin, which many apps shared at the old address
+// (maxgfr.github.io): this worker only ever touches caches named after this app.
 const OURS = "bracketeer-";
 
 /** How long a page may take before the kept one is shown instead. */
@@ -23,6 +23,9 @@ const PATIENCE = 3000;
 
 const SCOPE = self.registration.scope;
 const PAGE = new URL("index.html", SCOPE).href;
+
+/** Brings over the data of the old address. A page of its own, never kept as the app's. */
+const MOVE = new URL("move.html", SCOPE).href;
 
 /** Files the build names after their content: the same address never changes. */
 const isAsset = (url) => url.startsWith(`${SCOPE}assets/`);
@@ -133,6 +136,7 @@ self.addEventListener("fetch", (event) => {
 
   // Only GETs are cacheable, and only this app's own path is ours to cache.
   if (request.method !== "GET" || !request.url.startsWith(SCOPE)) return;
+  if (request.url.split(/[?#]/)[0] === MOVE) return;
 
   event.respondWith(request.mode === "navigate" ? page(event) : file(event));
 });

@@ -10,7 +10,7 @@ The same engine, three ways to reach it:
 
 |  | |
 |---|---|
-| **A web app** | → **[maxgfr.github.io/bracketeer](https://maxgfr.github.io/bracketeer)** — no account, no server, no database |
+| **A web app** | → **[bracketeer.maxgfr.fr](https://bracketeer.maxgfr.fr/)** — no account, no server, no database |
 | **A command** | `npx bracketeer-cli new --sport petanque --entrants "Marie,Luc,Ana,Paul"` |
 | **A library** | `import { replay, parseConfig } from "bracketeer-cli"` — ESM, CJS, typed |
 

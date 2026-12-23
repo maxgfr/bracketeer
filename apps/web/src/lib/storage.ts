@@ -6,8 +6,8 @@
  * private browsing and a full quota both throw, and losing a score entry to an
  * exception thrown by the *storage* layer would be the worst possible failure.
  *
- * Event logs grow with every score, and maxgfr.github.io serves many apps from
- * one origin that share a single localStorage quota of about 5 MB. So logs and
+ * Event logs grow with every score, and an origin has a single localStorage
+ * quota of about 5 MB, which many apps shared at the old address. So logs and
  * the list of tournaments live in IndexedDB; only small settings stay in
  * localStorage. `initStorage` opens the database and loads it into memory before
  * the first render, so reads stay synchronous; each write updates memory at once

@@ -34,5 +34,5 @@ export function decode(encoded: string) {
 
 /** Where the app is served. Overridable for a fork or a local build. */
 export function siteOrigin(): string {
-  return process.env.BRACKETEER_SITE ?? "https://maxgfr.github.io/bracketeer/";
+  return process.env.BRACKETEER_SITE ?? "https://bracketeer.maxgfr.fr/";
 }

@@ -155,8 +155,7 @@ test.describe("the embed", () => {
 });
 
 test("the app loads at all under its real base path, from the built bundle", async ({ page }) => {
-  // Nothing else in the suite exercises `/bracketeer/` or `dist/` — the unit
-  // tests import source and serve from the root.
+  // Nothing else in the suite exercises `dist/` — the unit tests import source.
   const response = await page.goto("./");
   expect(response?.ok()).toBe(true);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

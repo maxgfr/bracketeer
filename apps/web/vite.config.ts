@@ -2,9 +2,9 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// GitHub Pages serves the app from https://maxgfr.github.io/bracketeer/, so every
-// asset URL needs that prefix. Override with BASE_PATH=/ for a root deployment.
-const base = process.env.BASE_PATH ?? "/bracketeer/";
+// GitHub Pages serves the app from the root of https://bracketeer.maxgfr.fr/.
+// Override with BASE_PATH=/some/path/ for a deployment under a sub-path.
+const base = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
   base,

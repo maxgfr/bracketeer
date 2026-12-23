@@ -7,9 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
  * watch link shows a spectator nothing private and offers them no controls. The
  * vitest suite renders the real components, but inside happy-dom, from
  * TypeScript source — it never loads the built bundle, never runs under the real
- * `/bracketeer/` base path, and stubs out the very things a share link depends
- * on. A promise about what a stranger sees has to be checked in the thing a
- * stranger uses.
+ * base path, and stubs out the very things a share link depends on. A promise
+ * about what a stranger sees has to be checked in the thing a stranger uses.
  *
  * `channel: "chrome"` drives the Chrome that is already installed rather than
  * downloading a browser — true on a developer's Mac and on GitHub's Ubuntu
@@ -17,8 +16,8 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const PORT = 4173;
 
-/** The app is served under a sub-path, as it is on GitHub Pages. */
-const BASE = `http://localhost:${PORT}/bracketeer/`;
+/** The app is served from the root, as it is on GitHub Pages. */
+const BASE = `http://localhost:${PORT}/`;
 
 export default defineConfig({
   testDir: "./e2e",
