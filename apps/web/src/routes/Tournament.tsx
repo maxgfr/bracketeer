@@ -32,6 +32,9 @@ import { SharePanel } from "./panels/Share.js";
 import { StandingsPanel } from "./panels/Standings.js";
 import { NotFound } from "./NotFound.js";
 
+/** The title of index.html, read before anything replaces it. */
+const HOME_TITLE = document.title;
+
 const TABS = [
   { to: "", label: "Fixtures", end: true },
   { to: "draw", label: "Draw" },
@@ -111,6 +114,9 @@ function TournamentPage({ id }: { id: string }) {
 
   useEffect(() => {
     document.title = state.name ? `${state.name} — Bracketeer` : "Bracketeer";
+    return () => {
+      document.title = HOME_TITLE;
+    };
   }, [state.name]);
 
   if (!id) return <NotFound />;

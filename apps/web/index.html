@@ -3,22 +3,50 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bracketeer — tournament brackets that run in your browser</title>
+    <title>Bracketeer: free tournament bracket maker, Swiss and leagues</title>
     <meta
       name="description"
-      content="Open-source, configurable tournament brackets: double elimination, Swiss, round robin, leagues and Elo. No account, no server."
+      content="Make a tournament bracket, a Swiss event, a round robin or a league for any sport, enter scores from a phone and share the standings. No account, no ads."
     />
+    <link rel="canonical" href="https://bracketeer.maxgfr.fr/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Bracketeer" />
+    <meta
+      property="og:title"
+      content="Bracketeer: free tournament bracket maker, Swiss and leagues"
+    />
+    <meta
+      property="og:description"
+      content="Make a tournament bracket, a Swiss event, a round robin or a league for any sport, enter scores from a phone and share the standings. No account, no ads."
+    />
+    <meta property="og:url" content="https://bracketeer.maxgfr.fr/" />
+    <meta property="og:image" content="https://bracketeer.maxgfr.fr/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Bracketeer",
+        "url": "https://bracketeer.maxgfr.fr/",
+        "description": "Make a tournament bracket, a Swiss event, a round robin or a league for any sport, enter scores from a phone and share the standings. No account, no ads.",
+        "image": "https://bracketeer.maxgfr.fr/og.png",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "inLanguage": ["en"],
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "sameAs": "https://github.com/maxgfr/bracketeer",
+        "author": { "@type": "Person", "name": "Maxime Golfier", "url": "https://maxgfr.fr/" }
+      }
+    </script>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1a1c22" media="(prefers-color-scheme: dark)" />
-    <meta property="og:title" content="Bracketeer" />
-    <meta
-      property="og:description"
-      content="Open-source, configurable tournament brackets: double elimination, Swiss, round robin, leagues and Elo. No account, no server."
-    />
-    <meta name="twitter:card" content="summary" />
   </head>
   <body>
     <!--
@@ -48,6 +76,14 @@
       played-straight category standard.
     -->
     <div id="root"></div>
+    <noscript>
+      <h1>Bracketeer, a free tournament bracket maker</h1>
+      <p>
+        Draw a knockout, a Swiss event, a round robin or a league for any sport, enter the scores
+        and share the table. It runs in your browser and needs JavaScript.
+      </p>
+      <p><a href="./about/">What Bracketeer does, and how a tournament goes</a></p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

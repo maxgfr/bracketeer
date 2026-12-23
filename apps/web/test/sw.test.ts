@@ -208,4 +208,23 @@ describe("what is not this app's", () => {
     expect((await b.navigate("move.html?a=b")).handled).toBe(false);
     expect((await b.navigate("unknown")).handled).toBe(true);
   });
+
+  it("leaves what search engines read to the network, and keeps none of it", async () => {
+    const b = browser();
+    b.publish("one");
+    const home = `${pageOf("one")}<link rel="canonical" href="${SCOPE}"><a href="./about/">About</a>`;
+    b.network.files.set(SCOPE, home);
+    await b.install();
+    for (const path of ["about", "about/", "about/fr/", "robots.txt", "sitemap.xml", "og.png"]) {
+      expect((await b.navigate(path)).handled).toBe(false);
+    }
+    expect([...(b.stores.get("bracketeer-v2")?.keys() ?? [])].sort()).toEqual([
+      `${SCOPE}assets/index-one.js`,
+      `${SCOPE}icon.svg`,
+      `${SCOPE}index.html`,
+    ]);
+
+    b.network.down = true;
+    expect((await b.visit()).text).toBe(home);
+  });
 });

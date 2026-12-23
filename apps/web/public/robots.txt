@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bracketeer.maxgfr.fr/sitemap.xml

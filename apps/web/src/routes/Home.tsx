@@ -208,6 +208,10 @@ function Explainer() {
         >
           Source on GitHub
         </a>
+        .{" "}
+        <a className="hover:text-ink underline underline-offset-2" href="./about/">
+          About Bracketeer
+        </a>
         .
       </p>
     </div>

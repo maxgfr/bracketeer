@@ -24,8 +24,12 @@ const PATIENCE = 3000;
 const SCOPE = self.registration.scope;
 const PAGE = new URL("index.html", SCOPE).href;
 
-/** Brings over the data of the old address. A page of its own, never kept as the app's. */
-const MOVE = new URL("move.html", SCOPE).href;
+/**
+ * What stands beside the app: the page that brings over the data of the old
+ * address, and what search engines read. Always asked of the network, never kept.
+ */
+const BESIDE = /^(?:move\.html|about(?:\/.*)?|robots\.txt|sitemap\.xml|og\.png)$/;
+const isBeside = (url) => BESIDE.test(url.slice(SCOPE.length).split(/[?#]/)[0]);
 
 /** Files the build names after their content: the same address never changes. */
 const isAsset = (url) => url.startsWith(`${SCOPE}assets/`);
@@ -52,7 +56,8 @@ async function keep(response) {
   const html = await response.clone().text();
   const files = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)]
     .map((match) => new URL(match[1], SCOPE).href)
-    .filter((url) => url.startsWith(SCOPE));
+    // The canonical address is the page itself, which is put below.
+    .filter((url) => url.startsWith(SCOPE) && url !== SCOPE && !isBeside(url));
 
   await Promise.all(
     files.map(async (url) => {
@@ -136,7 +141,7 @@ self.addEventListener("fetch", (event) => {
 
   // Only GETs are cacheable, and only this app's own path is ours to cache.
   if (request.method !== "GET" || !request.url.startsWith(SCOPE)) return;
-  if (request.url.split(/[?#]/)[0] === MOVE) return;
+  if (isBeside(request.url)) return;
 
   event.respondWith(request.mode === "navigate" ? page(event) : file(event));
 });
