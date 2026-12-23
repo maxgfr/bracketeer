@@ -18,7 +18,7 @@ import {
   type TournamentState,
 } from "@bracketeer/engine";
 import { useEffect, useRef, useState } from "react";
-import { entrantName, toNumber } from "../lib/format.js";
+import { sideName, toNumber } from "../lib/format.js";
 import { Button, inputClass, Label } from "./Sheet.js";
 
 interface Props {
@@ -55,7 +55,7 @@ export function ScoreEntry(props: Props) {
 
 function EntryForm({ state, match, onSubmit, onCancel, autoFocus = true }: Props) {
   const score = state.config.score;
-  const sides = match.sides.map((side) => entrantName(state, side.entrantId));
+  const sides = match.sides.map((_, i) => sideName(state, match, i));
 
   /** Correcting a result starts from what was recorded, not from blank fields. */
   const recorded = match.result;

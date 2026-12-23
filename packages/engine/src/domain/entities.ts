@@ -154,6 +154,58 @@ export function findMatch(state: TournamentState, id: MatchId): Match | undefine
   return state.matches.find((m) => m.id === id);
 }
 
+/*
+ * Partners.
+ *
+ * Two people who play together for one round are two entries in the table, each
+ * with the score of the pair. So a doubles fixture is recorded as one match per
+ * partner, all with the same score: `….m0` for the first of each side, `….m0.p1`
+ * for the second. A copy of the app that knows nothing of partners reads the same
+ * matches, and works out the same table.
+ */
+
+/** The first match of a fixture, given any of them. */
+export function leadId(id: MatchId): MatchId {
+  return id.replace(/(\.m\d+)\.p\d+$/, "$1");
+}
+
+const lanes = new WeakMap<readonly Match[], Map<MatchId, Match[]>>();
+
+function lanesByLead(matches: readonly Match[]): Map<MatchId, Match[]> {
+  let byLead = lanes.get(matches);
+  if (!byLead) {
+    byLead = new Map();
+    for (const match of matches) {
+      const lead = leadId(match.id);
+      const lane = byLead.get(lead);
+      if (lane) lane.push(match);
+      else byLead.set(lead, [match]);
+    }
+    lanes.set(matches, byLead);
+  }
+  return byLead;
+}
+
+/** Every match played as one fixture with this one, itself included. */
+export function lanesOf(state: TournamentState, id: MatchId): Match[] {
+  return lanesByLead(state.matches).get(leadId(id)) ?? [];
+}
+
+/** The fixtures as people see them: one per court, whoever has a partner there. */
+export function fixturesOf(state: TournamentState): Match[] {
+  return [...lanesByLead(state.matches).values()].map(
+    (lane) => lane.find((m) => m.status === "ready") ?? (lane[0] as Match),
+  );
+}
+
+/** Who is on each side of a fixture, partners together. */
+export function teamsOf(state: TournamentState, match: Match): (EntrantId | null)[][] {
+  const lane = lanesOf(state, match.id);
+  return match.sides.map((side, i) =>
+    lane.length > 1 ? lane.map((m) => m.sides[i]?.entrantId ?? null) : [side.entrantId],
+  );
+}
+
 export function activeEntrants(state: TournamentState): Entrant[] {
   return state.entrants.filter((e) => e.status === "active");
 }

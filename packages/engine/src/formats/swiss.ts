@@ -12,8 +12,14 @@
 
 import type { PairingConfig } from "../domain/config.js";
 import type { EntrantId, Match, StageId } from "../domain/entities.js";
-import { pairRound, type PairingHistory, type PairingOutcome } from "../pairing/index.js";
-import type { Rng } from "../util/rng.js";
+import {
+  chunkIntoGroups,
+  pairRound,
+  pairTeams,
+  type PairingHistory,
+  type PairingRequest,
+} from "../pairing/index.js";
+import { shuffle, type Rng } from "../util/rng.js";
 import { draft, matchId, slot } from "./builders.js";
 
 export interface SwissRoundOptions {
@@ -30,17 +36,22 @@ export interface SwissRoundOptions {
   rng: Rng;
   hasHomeSide?: boolean;
   groupId?: string | null;
+  /** People who enter alone and play in teams made up for the event. */
+  teams?: {
+    size: number;
+    /** Drawn once and kept, from this stream: the same every round. Null to draw again. */
+    kept: Rng | null;
+  };
 }
 
 export interface SwissRound {
   matches: Match[];
-  outcome: PairingOutcome;
 }
 
 export function buildSwissRound(options: SwissRoundOptions): SwissRound {
   const { stageId, roundIndex, groupId, hasHomeSide = false } = options;
 
-  const outcome = pairRound({
+  const request: PairingRequest = {
     entrantIds: options.entrantIds,
     sidesPerMatch: options.sidesPerMatch,
     config: options.pairing,
@@ -49,37 +60,50 @@ export function buildSwissRound(options: SwissRoundOptions): SwissRound {
     ratings: options.ratings,
     meta: options.meta,
     rng: options.rng,
-  });
+  };
 
-  const matches: Match[] = outcome.groups.map((group, order) =>
-    draft({
-      id: matchId(stageId, "main", roundIndex, order, groupId),
+  const fixture = (order: number, sides: Match["sides"], partner = 0): Match => {
+    const id = matchId(stageId, "main", roundIndex, order, groupId);
+    return draft({
+      id: partner > 0 ? `${id}.p${partner}` : id,
       stageId,
       groupId,
       bracket: "main",
       roundIndex,
       order,
-      sides: group.map((id, i) => slot(id, hasHomeSide && i === 0)),
+      sides,
       label: `Round ${roundIndex + 1}`,
-    }),
-  );
+    });
+  };
+  const byeFor = (entrantId: EntrantId, order: number) =>
+    fixture(order, [slot(entrantId, hasHomeSide), slot(null)]);
 
-  outcome.byes.forEach((entrantId, i) => {
-    matches.push(
-      draft({
-        id: matchId(stageId, "main", roundIndex, outcome.groups.length + i, groupId),
-        stageId,
-        groupId,
-        bracket: "main",
-        roundIndex,
-        order: outcome.groups.length + i,
-        sides: [slot(entrantId, hasHomeSide), slot(null)],
-        label: `Round ${roundIndex + 1}`,
-      }),
-    );
-  });
+  const { teams } = options;
+  // Too few people for two teams still get to play, one against one.
+  if (teams && options.sidesPerMatch === 2 && options.entrantIds.length >= 2 * teams.size) {
+    const kept = teams.kept && chunkIntoGroups(shuffle(options.entrantIds, teams.kept), teams.size);
+    const { fixtures, byes } = pairTeams(request, teams.size, kept);
+    return {
+      matches: [
+        ...fixtures.flatMap(([home, away], order) =>
+          home.map((id, partner) =>
+            fixture(order, [slot(id, hasHomeSide), slot(away[partner] ?? null)], partner),
+          ),
+        ),
+        ...byes.map((id, i) => byeFor(id, fixtures.length + i)),
+      ],
+    };
+  }
 
-  return { matches, outcome };
+  const outcome = pairRound(request);
+  return {
+    matches: [
+      ...outcome.groups.map((group, order) =>
+        fixture(order, group.map((id, i) => slot(id, hasHomeSide && i === 0))),
+      ),
+      ...outcome.byes.map((id, i) => byeFor(id, outcome.groups.length + i)),
+    ],
+  };
 }
 
 /**

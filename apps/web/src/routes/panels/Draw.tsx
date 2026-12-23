@@ -6,12 +6,12 @@
  * fixtures.
  */
 
-import { recordResult, type BracketSlot, type Match } from "@bracketeer/engine";
+import { fixturesOf, recordResult, type BracketSlot, type Match } from "@bracketeer/engine";
 import { useEffect, useRef, useState } from "react";
 import { Bracket } from "../../components/Bracket.js";
 import { ScoreEntry } from "../../components/ScoreEntry.js";
 import { Button, Empty, Figure, Label, Marker, Section } from "../../components/Sheet.js";
-import { entrantName, sideScore, STAGE_LABELS, winningSideIndex } from "../../lib/format.js";
+import { sideName, sideScore, STAGE_LABELS, winningSideIndex } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 
 const BRACKET_ORDER: BracketSlot[] = ["main", "lower", "consolation", "grand_final", "third_place"];
@@ -30,7 +30,7 @@ export function DrawPanel({ store }: { store: Store }) {
     <div className="space-y-12">
       {state.stages.map((runtime) => {
         const config = state.config.stages.find((s) => s.id === runtime.id);
-        const matches = state.matches.filter((m) => m.stageId === runtime.id);
+        const matches = fixturesOf(state).filter((m) => m.stageId === runtime.id);
         const isTree =
           config?.kind === "single_elimination" || config?.kind === "double_elimination";
 
@@ -222,7 +222,7 @@ function RoundList({
                               winner === i ? "text-ink font-semibold" : "text-ink-2"
                             }`}
                           >
-                            {entrantName(state, side.entrantId)}
+                            {sideName(state, match, i)}
                           </span>
                           <Figure emphasis={winner === i}>
                             {match.status === "bye"

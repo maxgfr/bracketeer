@@ -7,7 +7,14 @@
  */
 
 import type { ScheduleConfig, Venue } from "../domain/config.js";
-import type { EntrantId, Match, TournamentState } from "../domain/entities.js";
+import {
+  fixturesOf,
+  leadId,
+  teamsOf,
+  type EntrantId,
+  type Match,
+  type TournamentState,
+} from "../domain/entities.js";
 import type { DomainEvent } from "../events/types.js";
 
 export interface ScheduledSlot {
@@ -71,8 +78,15 @@ export function planSchedule(
   const seats = venueSeats(config.venues);
 
   const byRound = new Map<number, Match[]>();
+  // Partners are on the same court at the same time.
+  const partners = new Map<string, Match[]>();
   for (const match of matches) {
     if (match.status === "bye" || match.status === "void") continue;
+    const lead = leadId(match.id);
+    if (lead !== match.id) {
+      partners.set(lead, [...(partners.get(lead) ?? []), match]);
+      continue;
+    }
     const bucket = byRound.get(match.roundIndex) ?? [];
     bucket.push(match);
     byRound.set(match.roundIndex, bucket);
@@ -91,11 +105,9 @@ export function planSchedule(
     for (let offset = 0; offset < fixtures.length; offset += perWave) {
       const wave = fixtures.slice(offset, offset + perWave);
       wave.forEach((match, i) => {
-        slots.push({
-          matchId: match.id,
-          startsAt: cursor,
-          venueId: seats[i % seats.length] ?? null,
-        });
+        for (const { id } of [match, ...(partners.get(match.id) ?? [])]) {
+          slots.push({ matchId: id, startsAt: cursor, venueId: seats[i % seats.length] ?? null });
+        }
       });
       cursor = addMinutes(cursor, config.matchDurationMinutes);
     }
@@ -173,7 +185,8 @@ export function findConflicts(
     for (const match of fixtures) {
       if (!match.venueId) continue;
       const bucket = perVenue.get(match.venueId) ?? [];
-      bucket.push(match.id);
+      // Partners take up one court between them.
+      if (!bucket.some((id) => leadId(id) === leadId(match.id))) bucket.push(match.id);
       perVenue.set(match.venueId, bucket);
     }
 
@@ -229,7 +242,7 @@ function fold(line: string): string[] {
  * An iCalendar feed of the fixtures, so a season lands in whatever calendar
  * people already use rather than in a website they have to remember to check.
  */
-export function toIcs(state: TournamentState, matches: readonly Match[] = state.matches): string {
+export function toIcs(state: TournamentState, matches: readonly Match[] = fixturesOf(state)): string {
   const nameOf = (id: string | null): string =>
     state.entrants.find((e) => e.id === id)?.name ?? "TBD";
 
@@ -246,7 +259,7 @@ export function toIcs(state: TournamentState, matches: readonly Match[] = state.
   for (const match of matches) {
     if (!match.scheduledAt || match.status === "void") continue;
 
-    const title = match.sides.map((s) => nameOf(s.entrantId)).join(" v ");
+    const title = teamsOf(state, match).map((team) => team.map(nameOf).join(" & ")).join(" v ");
     const venue = state.config.schedule.venues.find((v) => v.id === match.venueId);
 
     lines.push(

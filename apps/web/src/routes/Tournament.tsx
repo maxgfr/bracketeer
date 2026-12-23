@@ -8,6 +8,7 @@
 
 import {
   advanceStage,
+  fixturesOf,
   isStageComplete,
   nextStageToStart,
   startStage,
@@ -246,7 +247,7 @@ function ControlStrip({
 
     const running = state.stages.find((s) => !isStageComplete(state, s.id));
     if (running) {
-      const outstanding = state.matches.filter(
+      const outstanding = fixturesOf(state).filter(
         (m) => m.stageId === running.id && m.status === "ready",
       ).length;
       return {

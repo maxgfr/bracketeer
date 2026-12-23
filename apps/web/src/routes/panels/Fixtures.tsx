@@ -7,11 +7,11 @@
  * attention with the fixture somebody is standing next to.
  */
 
-import { recordResult, type Match } from "@bracketeer/engine";
+import { fixturesOf, recordResult, type Match } from "@bracketeer/engine";
 import { useState } from "react";
 import { ScoreEntry } from "../../components/ScoreEntry.js";
 import { Button, Empty, Figure, Label, Marker, Section } from "../../components/Sheet.js";
-import { entrantName, formatTime, sideScore, winningSideIndex } from "../../lib/format.js";
+import { formatTime, sideName, sideScore, winningSideIndex } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 import { Challenges } from "./Challenges.js";
 
@@ -20,12 +20,13 @@ export function FixturesPanel({ store }: { store: Store }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [justRecorded, setJustRecorded] = useState<string | null>(null);
 
-  const ready = state.matches.filter((m) => m.status === "ready");
-  const played = state.matches
+  const fixtures = fixturesOf(state);
+  const ready = fixtures.filter((m) => m.status === "ready");
+  const played = fixtures
     .filter((m) => m.status === "complete" || m.status === "bye")
     .slice()
     .reverse();
-  const waiting = state.matches.filter((m) => m.status === "pending");
+  const waiting = fixtures.filter((m) => m.status === "pending");
 
   const challenges = <Challenges store={store} />;
 
@@ -44,9 +45,9 @@ export function FixturesPanel({ store }: { store: Store }) {
 
   const names = (match: Match) => (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      {match.sides.map((side, i) => (
+      {match.sides.map((_, i) => (
         <span key={i} className="text-ink min-w-0 text-xl leading-tight font-medium wrap-anywhere sm:text-2xl">
-          {entrantName(state, side.entrantId)}
+          {sideName(state, match, i)}
           {i < match.sides.length - 1 ? <span className="text-ink-3 px-2 font-normal">v</span> : null}
         </span>
       ))}
@@ -144,7 +145,7 @@ export function FixturesPanel({ store }: { store: Store }) {
                                 winner === i ? "text-ink font-semibold" : "text-ink-2"
                               }`}
                             >
-                              {entrantName(state, side.entrantId)}
+                              {sideName(state, match, i)}
                             </span>
                             <Figure emphasis={winner === i}>
                               {match.status === "bye" ? (side.entrantId ? "bye" : "") : sideScore(match.result, i)}
@@ -178,7 +179,7 @@ export function FixturesPanel({ store }: { store: Store }) {
               <li key={match.id} className="border-rule flex items-center gap-3 border-b py-2">
                 <Marker state="waiting" />
                 <span className="text-ink-3 min-w-0 flex-1 truncate text-sm">
-                  {match.sides.map((side) => entrantName(state, side.entrantId)).join("  v  ")}
+                  {match.sides.map((_, i) => sideName(state, match, i)).join("  v  ")}
                 </span>
                 <Label>{match.label ?? ""}</Label>
               </li>

@@ -10,8 +10,8 @@
 import type { PairingConfig, PairingStrategy } from "../domain/config.js";
 import type { EntrantId } from "../domain/entities.js";
 import { shuffle, type Rng } from "../util/rng.js";
-import { buildScoreGroups, pairCost, type CostContext, type SeparationContext } from "./cost.js";
-import { byesReceived, type PairingHistory } from "./history.js";
+import { buildScoreGroups, pairCost, separationCost, type CostContext, type SeparationContext } from "./cost.js";
+import { byesReceived, timesPartnered, type PairingHistory } from "./history.js";
 import { chunkIntoGroups, solvePairing } from "./solver.js";
 
 export * from "./berger.js";
@@ -178,6 +178,106 @@ export function pairRound(request: PairingRequest): PairingOutcome {
     brokenConstraints,
     optimal: solution.optimal,
   };
+}
+
+/** Keeps a partner from coming back ahead of everything else a round would like. */
+const SAME_PARTNER = 10_000;
+
+export interface TeamPairingOutcome {
+  /** One entry per fixture: its two sides, each with the players on it. */
+  fixtures: [EntrantId[], EntrantId[]][];
+  byes: EntrantId[];
+}
+
+/**
+ * Pair one round of teams made up for the occasion.
+ *
+ * Partners first, then opponents. Partners are drawn again each round, from the
+ * people the strategy would have play together and avoiding whoever they already
+ * played with — or `kept`, when they were drawn once for the whole event.
+ */
+export function pairTeams(
+  request: PairingRequest,
+  teamSize: number,
+  kept: readonly EntrantId[][] | null = null,
+): TeamPairingOutcome {
+  const { config, history, rng } = request;
+  const { strategy } = config;
+  const settled = strategy === "seeded" || strategy === "berger";
+  // Whoever the strategy cannot tell apart is in a drawn order, not the entry list's.
+  const entrantIds = settled ? request.entrantIds : shuffle(request.entrantIds, rng);
+  const ordered = orderForStrategy({ ...request, entrantIds }, strategy);
+
+  const separation: SeparationContext = {
+    scoreGroup: buildScoreGroups(ordered, request.points),
+    ratings: request.ratings,
+    ratingRange: ratingRange(ordered, request.ratings),
+  };
+  const context: CostContext = { config, history, separation, meta: request.meta };
+
+  let teams: EntrantId[][];
+  let byes: EntrantId[];
+  if (kept) {
+    const rank = (team: readonly EntrantId[]) => Math.min(...team.map((id) => ordered.indexOf(id)));
+    teams = kept.map((team) => team.slice()).sort((a, b) => rank(a) - rank(b));
+    if (teams.length % 2 === 1) {
+      const captains = teams.map((team) => team[0] as EntrantId);
+      const { playing } = assignByes(captains, 1, config, history, rng);
+      teams = teams.filter((team) => playing.includes(team[0] as EntrantId));
+    }
+    const playing = new Set(teams.flat());
+    byes = ordered.filter((id) => !playing.has(id));
+  } else {
+    const chosen = assignByes(ordered, ordered.length % (2 * teamSize), config, history, rng);
+    byes = chosen.byes;
+    teams = drawPartners(strategy === "seeded" ? strongestWithWeakest(chosen.playing) : chosen.playing, teamSize, {
+      cost: (a, b) =>
+        timesPartnered(history, a, b) * SAME_PARTNER + separationCost(a, b, strategy, separation),
+      budget: config.constraints.searchBudget,
+    });
+  }
+
+  const { pairs } = solvePairing(
+    teams.map((_, i) => String(i)),
+    (a, b) => {
+      const [one, other] = [teams[Number(a)] ?? [], teams[Number(b)] ?? []];
+      let cost = 0;
+      for (const x of one) for (const y of other) cost += pairCost(x, y, strategy, context).cost;
+      return cost;
+    },
+    config.constraints.searchBudget,
+  );
+
+  return {
+    fixtures: pairs.map(([a, b]) => [teams[Number(a)] ?? [], teams[Number(b)] ?? []]),
+    byes,
+  };
+}
+
+/** 1, 8, 2, 7… so that taking them two by two balances the pairs. */
+function strongestWithWeakest(ids: readonly EntrantId[]): EntrantId[] {
+  return ids.map((_, i) => (i % 2 === 0 ? ids[i / 2] : ids[ids.length - (i + 1) / 2]) as EntrantId);
+}
+
+function drawPartners(
+  ids: readonly EntrantId[],
+  teamSize: number,
+  { cost, budget }: { cost: (a: EntrantId, b: EntrantId) => number; budget: number },
+): EntrantId[][] {
+  if (teamSize === 2) return solvePairing(ids, cost, budget).pairs;
+
+  // Larger teams are not a matching: each is filled with whoever suits it best.
+  const left = ids.slice();
+  const teams: EntrantId[][] = [];
+  while (left.length >= teamSize) {
+    const team = left.splice(0, 1);
+    while (team.length < teamSize) {
+      const costs = left.map((id) => team.reduce((sum, member) => sum + cost(member, id), 0));
+      team.push(...left.splice(costs.indexOf(Math.min(...costs)), 1));
+    }
+    teams.push(team);
+  }
+  return teams;
 }
 
 function ratingRange(ids: readonly EntrantId[], ratings: Map<EntrantId, number>): number {

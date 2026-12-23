@@ -3,7 +3,7 @@
  */
 
 import type { Match, MatchResult, ScoreConfig, TournamentState } from "@bracketeer/engine";
-import { outcomeOfMatch } from "@bracketeer/engine";
+import { outcomeOfMatch, teamsOf } from "@bracketeer/engine";
 
 const nameIndex = new WeakMap<TournamentState["entrants"], Map<string, string>>();
 
@@ -15,6 +15,11 @@ export function entrantName(state: TournamentState, id: string | null): string {
     nameIndex.set(state.entrants, names);
   }
   return names.get(id) ?? "—";
+}
+
+/** Who is on one side of a fixture: a name, or the partners who share it. */
+export function sideName(state: TournamentState, match: Match, side: number): string {
+  return (teamsOf(state, match)[side] ?? [null]).map((id) => entrantName(state, id)).join(" & ");
 }
 
 /** What a results sheet writes against one side: its score, its sets, its place or its time. */

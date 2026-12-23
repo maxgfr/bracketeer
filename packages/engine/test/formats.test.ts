@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isStageComplete, qualifiersFrom, recordResult } from "../src/commands/index.js";
-import type { MatchResult } from "../src/domain/entities.js";
+import type { TournamentConfigInput } from "../src/domain/config.js";
+import { fixturesOf, teamsOf, type MatchResult } from "../src/domain/entities.js";
+import { findConflicts, planSchedule, scheduleEvents, toIcs } from "../src/schedule/index.js";
 import { stageStandings } from "../src/standings/index.js";
 import { bySeed, Driver, names, strongerWins } from "./tournament.js";
 
@@ -436,5 +438,87 @@ describe("a result corrected after the next round was played", () => {
     driver.apply(recordResult(driver.state, final, lose));
     expect(at(reset)).toMatchObject({ status: "ready", result: null });
     expect(at(reset)?.sides.map((s) => s.entrantId)).toEqual(at(final)?.sides.map((s) => s.entrantId).reverse());
+  });
+});
+
+describe("partners redrawn each round", () => {
+  const config = (redrawEachRound: boolean): TournamentConfigInput => ({
+    entrant: { kind: "drawn_team", teamSize: 2, redrawEachRound },
+    score: { kind: "points", target: 13 },
+    pairing: { strategy: "closest_record" },
+    standings: { pointsSource: "score" },
+    stages: [{ kind: "swiss", id: "main", rounds: 3 }],
+  });
+
+  /** Plays it out, and gives back the two sides of each fixture, round by round. */
+  const play = (driver: Driver) => {
+    driver.start("main");
+    const rounds: string[][][][] = [];
+    for (;;) {
+      const fixtures = fixturesOf(driver.state).filter((m) => m.status === "ready");
+      if (fixtures.length === 0 && !driver.advance("main")) return rounds;
+      if (fixtures.length > 0) {
+        rounds.push(fixtures.map((m) => teamsOf(driver.state, m).map((team) => team.map(String))));
+      }
+      for (const m of fixtures) {
+        const scores = m.order % 2 === 0 ? [13, 7] : [4, 13];
+        driver.apply(recordResult(driver.state, m.id, { kind: "points", scores }));
+      }
+    }
+  };
+
+  it("puts eight people on two courts, two against two, never with the same partner", () => {
+    const driver = new Driver(config(true), names(8));
+    const rounds = play(driver);
+
+    expect(rounds).toHaveLength(3);
+    for (const round of rounds) {
+      expect(round.map((teams) => teams.map((team) => team.length))).toEqual([[2, 2], [2, 2]]);
+      expect(round.flat(2).sort()).toEqual(names(8));
+    }
+    const pairs = rounds.flat(2).map((team) => team.slice().sort().join("&"));
+    expect(new Set(pairs).size).toBe(12);
+    expect(isStageComplete(driver.state, "main")).toBe(true);
+  });
+
+  it("gives each partner the score of the pair", () => {
+    const driver = new Driver(config(true), names(8));
+    driver.start("main");
+    const [court] = fixturesOf(driver.state);
+    const [winners, losers] = teamsOf(driver.state, court!);
+    driver.apply(recordResult(driver.state, court!.id, { kind: "points", scores: [13, 7] }));
+
+    const rows = new Map(stageStandings(driver.state, "main").map((row) => [row.entrantId, row.record]));
+    for (const id of winners!) expect(rows.get(id!)).toMatchObject({ played: 1, wins: 1, pointsFor: 13, pointsAgainst: 7 });
+    for (const id of losers!) expect(rows.get(id!)).toMatchObject({ played: 1, losses: 1, pointsFor: 7, pointsAgainst: 13 });
+  });
+
+  it("keeps the partners drawn at the start when that is the rule", () => {
+    const rounds = play(new Driver(config(false), names(8)));
+    const pairs = rounds.flat(2).map((team) => team.slice().sort().join("&"));
+    expect(new Set(pairs).size).toBe(4);
+  });
+
+  it("shares out the rounds sat out when the courts do not fill", () => {
+    const driver = new Driver(config(true), names(10));
+    play(driver);
+    const out = driver.state.matches.filter((m) => m.status === "bye").map((m) => m.sides[0]?.entrantId);
+    expect(new Set(out).size).toBe(6);
+  });
+
+  it("puts partners on the same court at the same time", () => {
+    const driver = new Driver(config(true), names(8));
+    driver.start("main");
+    const plan = planSchedule(driver.state.matches, {
+      ...driver.state.config.schedule,
+      startsAt: "2026-06-01T09:00:00.000Z",
+      venues: [{ id: "one", name: "Court 1", capacity: 1 }, { id: "two", name: "Court 2", capacity: 1 }],
+    });
+    driver.apply(scheduleEvents(plan));
+    expect(plan).toHaveLength(4);
+    expect(new Set(plan.map((slot) => slot.startsAt)).size).toBe(1);
+    expect(findConflicts(driver.state)).toEqual([]);
+    expect(toIcs(driver.state).match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(toIcs(driver.state)).toMatch(/SUMMARY:p\d+ & p\d+ v p\d+ & p\d+/);
   });
 });

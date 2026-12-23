@@ -7,6 +7,7 @@
  */
 
 import {
+  fixturesOf,
   logFor,
   overallStandings,
   replay,
@@ -18,7 +19,7 @@ import { useLocation, useParams } from "react-router";
 import { StandingsTable } from "../components/StandingsTable.js";
 import { Figure, Label, Section } from "../components/Sheet.js";
 import { decode } from "../lib/codec.js";
-import { entrantName, sideScore, STAGE_LABELS, winningSideIndex } from "../lib/format.js";
+import { sideName, sideScore, STAGE_LABELS, winningSideIndex } from "../lib/format.js";
 import { loadLog } from "../lib/storage.js";
 
 export function EmbedRoute() {
@@ -55,11 +56,11 @@ export function EmbedRoute() {
     );
   }
 
-  const recent = state.matches
+  const recent = fixturesOf(state)
     .filter((m) => m.status === "complete")
     .slice(-8)
     .reverse();
-  const upcoming = state.matches.filter((m) => m.status === "ready").slice(0, 6);
+  const upcoming = fixturesOf(state).filter((m) => m.status === "ready").slice(0, 6);
   const lastStage = state.stages[state.stages.length - 1];
 
   return (
@@ -77,7 +78,7 @@ export function EmbedRoute() {
             {upcoming.map((match) => (
               <li key={match.id} className="border-rule border-b py-2 text-sm">
                 <span className="text-ink-2">
-                  {match.sides.map((s) => entrantName(state, s.entrantId)).join("  v  ")}
+                  {match.sides.map((_, i) => sideName(state, match, i)).join("  v  ")}
                 </span>
               </li>
             ))}
@@ -92,14 +93,14 @@ export function EmbedRoute() {
               const winner = winningSideIndex(match, state.config.score);
               return (
                 <li key={match.id} className="border-rule border-b py-2">
-                  {match.sides.map((side, i) => (
+                  {match.sides.map((_, i) => (
                     <div key={i} className="flex items-baseline gap-3">
                       <span
                         className={`min-w-0 flex-1 truncate text-sm ${
                           winner === i ? "text-ink font-semibold" : "text-ink-2"
                         }`}
                       >
-                        {entrantName(state, side.entrantId)}
+                        {sideName(state, match, i)}
                       </span>
                       <Figure emphasis={winner === i}>{sideScore(match.result, i)}</Figure>
                     </div>

@@ -9,6 +9,7 @@
 
 import {
   findConflicts,
+  fixturesOf,
   planSchedule,
   scheduleEvents,
   toIcs,
@@ -27,7 +28,7 @@ import {
   NumberInput,
   Section,
 } from "../../components/Sheet.js";
-import { entrantName, formatDateTime, formatDay, formatTime, localDay, toNumber } from "../../lib/format.js";
+import { entrantName, formatDateTime, formatDay, formatTime, localDay, sideName, toNumber } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 
 export function CalendarPanel({ store }: { store: Store }) {
@@ -43,7 +44,7 @@ export function CalendarPanel({ store }: { store: Store }) {
 
   const conflicts = useMemo(() => findConflicts(state), [state]);
 
-  const dated = state.matches
+  const dated = fixturesOf(state)
     .filter((m) => m.scheduledAt)
     .slice()
     .sort((a, b) => (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""));
@@ -79,7 +80,9 @@ export function CalendarPanel({ store }: { store: Store }) {
       ...(startsAt
         ? scheduleEvents(plan)
         : // No start time: the fixtures go back to having none.
-          dated.map((m) => ({ type: "match_scheduled" as const, matchId: m.id, scheduledAt: null, venueId: null }))),
+          state.matches
+            .filter((m) => m.scheduledAt)
+            .map((m) => ({ type: "match_scheduled" as const, matchId: m.id, scheduledAt: null, venueId: null }))),
     ]);
   };
 
@@ -170,7 +173,7 @@ export function CalendarPanel({ store }: { store: Store }) {
                     {formatTime(match.scheduledAt)}
                   </Figure>
                   <span className="text-ink-2 min-w-0 flex-1 truncate text-sm">
-                    {match.sides.map((s) => entrantName(state, s.entrantId)).join("  v  ")}
+                    {match.sides.map((_, i) => sideName(state, match, i)).join("  v  ")}
                   </span>
                   {match.venueId ? (
                     <Label>

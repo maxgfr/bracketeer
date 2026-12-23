@@ -17,7 +17,7 @@ import type {
   StageId,
   TournamentState,
 } from "../domain/entities.js";
-import { activeEntrants, matchesOfStage } from "../domain/entities.js";
+import { activeEntrants, lanesOf, matchesOfStage } from "../domain/entities.js";
 import { stateAfter } from "../events/reducer.js";
 import type { DomainEvent } from "../events/types.js";
 import {
@@ -87,7 +87,11 @@ export function recordResult(
   matchId: string,
   result: MatchResult | null,
 ): DomainEvent[] {
-  const events: DomainEvent[] = [result ? reportResult(matchId, result) : { type: "result_cleared", matchId }];
+  // Partners share the score.
+  const lane = new Set([matchId, ...lanesOf(state, matchId).map((m) => m.id)]);
+  const events = [...lane].map(
+    (id): DomainEvent => (result ? reportResult(id, result) : { type: "result_cleared", matchId: id }),
+  );
   const before = new Map(state.matches.map((m) => [m.id, m]));
   const sameSides = (a: Match | undefined, b: Match | undefined) =>
     a?.sides.every((side, i) => side.entrantId === b?.sides[i]?.entrantId) ?? false;
@@ -95,7 +99,7 @@ export function recordResult(
   let after = stateAfter(state, events);
   for (;;) {
     const stale = after.matches.filter(
-      (m) => m.id !== matchId && m.result !== null && !sameSides(before.get(m.id), m),
+      (m) => !lane.has(m.id) && m.result !== null && !sameSides(before.get(m.id), m),
     );
     if (stale.length === 0) break;
     const cleared = stale.map((m): DomainEvent => ({ type: "result_cleared", matchId: m.id }));
@@ -354,6 +358,7 @@ function swissRoundEvents(
   const ratings = ratingValues(computeRatings(state));
   const pairing = config.pairing ?? state.config.pairing;
   const meta = new Map(state.entrants.map((e) => [e.id, e.meta]));
+  const { entrant } = state.config;
 
   const build = (ids: readonly EntrantId[], groupId: string | null): Match[] => {
     const relevant = matchesOfStage(state, stageId).filter(
@@ -387,6 +392,13 @@ function swissRoundEvents(
       rng: stageRng(state, stageId, `round${roundIndex}`),
       hasHomeSide: state.config.match.hasHomeSide,
       groupId,
+      teams:
+        entrant.kind === "drawn_team"
+          ? {
+              size: entrant.teamSize,
+              kept: entrant.redrawEachRound ? null : stageRng(state, stageId, `partners${groupId ?? ""}`),
+            }
+          : undefined,
     }).matches;
   };
 

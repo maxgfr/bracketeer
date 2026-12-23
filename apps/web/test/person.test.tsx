@@ -488,6 +488,26 @@ describe("a ladder", () => {
   });
 });
 
+describe("rotating partners", () => {
+  it("shows who plays with whom, and scores the pair once", async () => {
+    const user = userEvent.setup();
+    const eight = [...four, "Eva", "Flo", "Gus", "Hal"];
+    open(build({ ...points, entrant: { kind: "drawn_team", teamSize: 2 }, stages: [{ kind: "swiss", id: "main", rounds: 2 }] }, eight));
+
+    const waiting = await screen.findAllByRole("button", { name: /enter the score/i });
+    expect(waiting).toHaveLength(2);
+    expect(waiting[0]).toHaveTextContent(/^\w+ & \w+v\w+ & \w+/);
+
+    await record(user, "13", "4");
+    expect(await screen.findByText(/1 played/i)).toBeInTheDocument();
+    await record(user, "13", "4");
+    await user.click(await screen.findByRole("button", { name: /draw the next round/i }));
+    expect(await screen.findAllByRole("button", { name: /enter the score/i })).toHaveLength(2);
+    await user.click(screen.getByRole("link", { name: "Standings" }));
+    expect(await screen.findAllByRole("row")).toHaveLength(9);
+  });
+});
+
 describe("the score sheet over the draw", () => {
   it("holds the focus, and gives it back to the fixture", async () => {
     const user = userEvent.setup();

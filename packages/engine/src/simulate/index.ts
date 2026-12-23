@@ -18,7 +18,7 @@ import {
   startStage,
 } from "../commands/index.js";
 import { parseConfig, type TournamentConfigInput } from "../domain/config.js";
-import type { BracketSlot, Match, TournamentState } from "../domain/entities.js";
+import { fixturesOf, type BracketSlot, type Match, type TournamentState } from "../domain/entities.js";
 import { nominalResult } from "../scoring/normalize.js";
 import { replay } from "../events/reducer.js";
 import { appendEvent, type DomainEvent, type EventLog } from "../events/types.js";
@@ -143,7 +143,7 @@ export function readShape(config: TournamentConfigInput, entrants = 16): Shape {
 
   const stages: StageShape[] = state.stages.map((runtime, index) => {
     const stageConfig = parsed.stages.find((s) => s.id === runtime.id);
-    const matches = state.matches.filter((m) => m.stageId === runtime.id);
+    const matches = fixturesOf(state).filter((m) => m.stageId === runtime.id);
 
     const groupCount = runtime.groups.length;
     // With groups, every group has the same structure, so draw one of them.

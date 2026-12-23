@@ -20,7 +20,9 @@ import {
   createTournament,
   findEntrant,
   findMatch,
+  fixturesOf,
   isStageComplete,
+  lanesOf,
   logFor,
   nextStageToStart,
   outcomeOfMatch,
@@ -35,6 +37,7 @@ import {
   scheduleEvents,
   stageStandings,
   startStage,
+  teamsOf,
   toIcs,
   undoLast,
   urlSizeVerdict,
@@ -344,8 +347,9 @@ export interface StatusReport {
 
 export function status(log: EventLog): StatusReport {
   const state = replay(log);
-  const ready = state.matches.filter((m) => m.status === "ready");
-  const played = state.matches.filter((m) => m.status === "complete" || m.status === "bye");
+  const fixtures = fixturesOf(state);
+  const ready = fixtures.filter((m) => m.status === "ready");
+  const played = fixtures.filter((m) => m.status === "complete" || m.status === "bye");
   const toStart = nextStageToStart(state);
   const current = currentStageId(state);
 
@@ -372,7 +376,7 @@ export function status(log: EventLog): StatusReport {
     entrants: state.entrants.length,
     ready: ready.length,
     played: played.length,
-    total: state.matches.length,
+    total: fixtures.length,
     next,
   };
 }
@@ -389,7 +393,7 @@ export function start(
   if (events.length === 0) throw new Error(`"${stage}" could not be started.`);
 
   const after = apply(log, input.actor, events);
-  const matches = replay(after).matches.filter((m) => m.stageId === stage).length;
+  const matches = fixturesOf(replay(after)).filter((m) => m.stageId === stage).length;
   return { log: after, result: { stage, matches } };
 }
 
@@ -409,7 +413,7 @@ export function advance(
 
   const events = advanceStage(state, stage);
   if (events.length === 0) {
-    const outstanding = state.matches.filter(
+    const outstanding = fixturesOf(state).filter(
       (m) => m.stageId === stage && m.status === "ready",
     ).length;
     return {
@@ -445,13 +449,14 @@ export function listMatches(
   const state = replay(log);
   const only = input.only ?? "all";
 
-  return state.matches
+  return fixturesOf(state)
     .filter((m) => (input.stage ? m.stageId === input.stage : true))
     .filter((m) => (only === "all" ? true : m.status === only))
     .map((m) => viewOf(state, m));
 }
 
 function viewOf(state: TournamentState, match: Match): MatchView {
+  const teams = teamsOf(state, match);
   return {
     id: match.id,
     stage: match.stageId,
@@ -459,8 +464,11 @@ function viewOf(state: TournamentState, match: Match): MatchView {
     bracket: match.bracket,
     round: match.roundIndex + 1,
     status: match.status,
-    sides: match.sides.map((s) => ({
-      entrant: s.entrantId ? (findEntrant(state, s.entrantId)?.name ?? s.entrantId) : null,
+    sides: match.sides.map((s, i) => ({
+      // Partners share a side.
+      entrant: s.entrantId
+        ? (teams[i] ?? []).map((id) => (id && findEntrant(state, id)?.name) ?? id).join(" & ")
+        : null,
       id: s.entrantId,
     })),
     score: scorelineOf(state, match),
@@ -490,10 +498,8 @@ export function resolveMatch(state: TournamentState, reference: string): Match {
   const parts = reference.split(/\s+(?:v|vs|versus|-)\s+/i).map((p) => p.trim());
   if (parts.length === 2) {
     const wanted = parts.map((p) => resolveEntrant(state, p));
-    const candidates = state.matches.filter(
-      (m) =>
-        m.status === "ready" &&
-        wanted.every((id) => m.sides.some((s) => s.entrantId === id)),
+    const candidates = fixturesOf(state).filter(
+      (m) => m.status === "ready" && wanted.every((id) => teamsOf(state, m).flat().includes(id)),
     );
     if (candidates.length === 1) return candidates[0]!;
     if (candidates.length > 1) {
@@ -607,9 +613,11 @@ export function voidMatch(
   const state = replay(log);
   const match = resolveMatch(state, input.match);
   return {
-    log: apply(log, input.actor, [
-      { type: "match_voided", matchId: match.id, reason: input.reason },
-    ]),
+    log: apply(
+      log,
+      input.actor,
+      lanesOf(state, match.id).map((m) => ({ type: "match_voided", matchId: m.id, reason: input.reason })),
+    ),
     result: { match: match.id },
   };
 }
@@ -621,7 +629,11 @@ export function restoreMatch(
   const state = replay(log);
   const match = resolveMatch(state, input.match);
   return {
-    log: apply(log, input.actor, [{ type: "match_restored", matchId: match.id }]),
+    log: apply(
+      log,
+      input.actor,
+      lanesOf(state, match.id).map((m) => ({ type: "match_restored", matchId: m.id })),
+    ),
     result: { match: match.id },
   };
 }

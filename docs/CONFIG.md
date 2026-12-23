@@ -22,7 +22,7 @@ you want to change. The complete schema lives in
 |---|---|
 | `individual` | One person or one machine per side. |
 | `fixed_team` | A roster that stays together all tournament. `teamSize` may be `null` for any size. |
-| `drawn_team` | Partners recomposed each round: you enter alone and play with somebody different every time. Set `teamSize` and `redrawEachRound`. |
+| `drawn_team` | Partners recomposed each round: you enter alone and play with somebody different every time. Set `teamSize` and `redrawEachRound`. Swiss stages only: whoever does not fill a court sits that round out, and `false` keeps the partners drawn for the first round. |
 
 `match.sidesPerMatch` is `2` for head-to-head and `3` or more for a free-for-all:
 a race, a heat, a battle royale. `hasHomeSide` turns on home-and-away balancing.
