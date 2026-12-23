@@ -307,9 +307,10 @@ export function NewTournament() {
             {/*
               Reading back what was typed, seeded, is worth the space: a stray
               blank line or a duplicated name is obvious here and invisible in
-              the textarea.
+              the textarea. It may shrink, or one long name widens the page past
+              the edge of a phone.
             */}
-            <div>
+            <div className="min-w-0">
               <Label>Draw order</Label>
               {entrants.length === 0 ? (
                 <p className="text-ink-3 mt-2 text-sm">Nobody yet.</p>
