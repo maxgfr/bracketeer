@@ -7,7 +7,7 @@
  * embedded in an iframe, and read at arm's length in daylight.
  */
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function Section({
   label,
@@ -231,6 +231,69 @@ export function NumberInput({
     <input
       {...props}
       type="text"
+      inputMode={decimal ? "decimal" : "numeric"}
+      className={`${inputClass} tnum font-mono ${className}`}
+    />
+  );
+}
+
+/**
+ * A field that is recorded once, when you leave it or press Enter.
+ *
+ * Every change to a tournament is an event kept for good and carried by the link,
+ * so recording each letter made "Undo" take back one letter at a time. And a
+ * number read back at each key cannot be typed at all: "0." became "0".
+ */
+export function DraftInput({
+  value,
+  onCommit,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur" | "onKeyDown"> & {
+  value: string | number;
+  onCommit: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = useRef(() => {});
+  commit.current = () => {
+    if (draft === null) return;
+    setDraft(null);
+    if (draft !== String(value)) onCommit(draft);
+  };
+
+  // Switching to another app on a phone may be the last thing the page sees.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") commit.current();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
+
+  return (
+    <input
+      type="text"
+      {...props}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => commit.current()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit.current();
+        if (e.key === "Escape") setDraft(null);
+      }}
+    />
+  );
+}
+
+/** `DraftInput` for a number: the numeric keypad, and figures that line up. */
+export function DraftNumber({
+  className = "",
+  decimal = false,
+  ...props
+}: React.ComponentProps<typeof DraftInput> & { decimal?: boolean }) {
+  return (
+    <DraftInput
+      {...props}
       inputMode={decimal ? "decimal" : "numeric"}
       className={`${inputClass} tnum font-mono ${className}`}
     />

@@ -18,7 +18,7 @@ import { useLocation, useParams } from "react-router";
 import { StandingsTable } from "../components/StandingsTable.js";
 import { Figure, Label, Section } from "../components/Sheet.js";
 import { decode } from "../lib/codec.js";
-import { entrantName, scoreline, STAGE_LABELS, winningSideIndex } from "../lib/format.js";
+import { entrantName, sideScore, STAGE_LABELS, winningSideIndex } from "../lib/format.js";
 import { loadLog } from "../lib/storage.js";
 
 export function EmbedRoute() {
@@ -90,7 +90,6 @@ export function EmbedRoute() {
           <ul>
             {recent.map((match) => {
               const winner = winningSideIndex(match, state.config.score);
-              const parts = scoreline(match.result, state.config.score).split("–");
               return (
                 <li key={match.id} className="border-rule border-b py-2">
                   {match.sides.map((side, i) => (
@@ -102,7 +101,7 @@ export function EmbedRoute() {
                       >
                         {entrantName(state, side.entrantId)}
                       </span>
-                      <Figure emphasis={winner === i}>{parts[i] ?? ""}</Figure>
+                      <Figure emphasis={winner === i}>{sideScore(match.result, i)}</Figure>
                     </div>
                   ))}
                 </li>

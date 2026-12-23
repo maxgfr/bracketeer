@@ -22,7 +22,7 @@ import {
   entrantsWithPrivateData,
   hasPrivateValues,
   logFor,
-  privateFieldKeys,
+  privateKeysIn,
   toJsonFile,
   type Audience,
 } from "@bracketeer/engine";
@@ -38,7 +38,7 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
   const [audience, setAudience] = useState<Audience>("watch");
   const [copied, setCopied] = useState<string | null>(null);
 
-  const secret = useMemo(() => privateFieldKeys(state.config), [state.config]);
+  const secret = useMemo(() => privateKeysIn(log, state.config), [log, state.config]);
   const holdsPrivate = useMemo(() => hasPrivateValues(log, secret), [log, secret]);
   const affected = useMemo(() => entrantsWithPrivateData(log, secret), [log, secret]);
 
@@ -82,7 +82,8 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
     anchor.href = url;
     anchor.download = `${slug(state.name)}${whole ? "" : ".public"}.bracketeer.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    // Safari may still be reading it when the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
   return (
@@ -105,13 +106,16 @@ export function SharePanel({ store, peers }: { store: Store; peers: PeerState })
                 : "Results, tables and the calendar. They cannot enter scores."
             }
           />
-          <AudienceChoice
-            value="run"
-            current={audience}
-            onChange={setAudience}
-            title="Someone helping run it"
-            detail="Everything, including private fields, and they can enter scores from their own phone."
-          />
+          {/* Only a device holding the key can hand it on. */}
+          {store.canPush ? (
+            <AudienceChoice
+              value="run"
+              current={audience}
+              onChange={setAudience}
+              title="Someone helping run it"
+              detail="Everything, including private fields, and they can enter scores from their own phone."
+            />
+          ) : null}
         </div>
 
         {verdict === "too_long" ? (

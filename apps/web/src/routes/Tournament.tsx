@@ -11,15 +11,15 @@ import {
   isStageComplete,
   nextStageToStart,
   startStage,
-
 } from "@bracketeer/engine";
-import { useEffect, useMemo, useState } from "react";
-import { NavLink, Route, Routes, useLocation, useParams } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { Masthead } from "../components/Masthead.js";
 import { Button, Notice } from "../components/Sheet.js";
 import { decode } from "../lib/codec.js";
 import { STAGE_LABELS } from "../lib/format.js";
 import { shareLink } from "../lib/share.js";
+import { randomId, saveLog } from "../lib/storage.js";
 import { useTournament } from "../lib/useTournament.js";
 import { PeerBar, usePeers, type PeerState } from "../sync/PeerBar.js";
 import { CalendarPanel } from "./panels/Calendar.js";
@@ -41,8 +41,26 @@ const TABS = [
   { to: "share", label: "Share" },
 ];
 
+/**
+ * One tournament per mount.
+ *
+ * Another address in the same tab — a link pasted over this one, an installed
+ * app opening a second tournament — is another tournament. Keeping the first on
+ * screen would show it at the second's address, and save it there. The tabs
+ * inside a tournament drop the link from the address, and that is not a change.
+ */
 export function TournamentRoute() {
   const { id = "" } = useParams();
+  const { search } = useLocation();
+  const opened = useRef({ id, search });
+  if (opened.current.id !== id || (search !== "" && opened.current.search !== search)) {
+    opened.current = { id, search };
+  }
+
+  return <TournamentPage key={`${id}${opened.current.search}`} id={id} />;
+}
+
+function TournamentPage({ id }: { id: string }) {
   const location = useLocation();
 
   /**
@@ -129,6 +147,17 @@ export function TournamentRoute() {
             </div>
           ) : null}
 
+          {/* It follows the reader: the rules are a long page, and the field that was
+              refused can be far from the top of it. */}
+          {store.refused ? (
+            <div role="alert" className="no-print sticky top-2 z-10 mt-4">
+              <Notice tone="warn">
+                That change was not applied: this tournament cannot be worked out with it. Results
+                already entered have to match the way a result is recorded.
+              </Notice>
+            </div>
+          ) : null}
+
           <LiveBanner peers={peers} invited={invited && store.canPush} />
           <ControlStrip store={store} peers={peers} />
 
@@ -183,6 +212,7 @@ function ControlStrip({
   peers: PeerState;
 }) {
   const { state, dispatch } = store;
+  const navigate = useNavigate();
 
   const action = useMemo(() => {
     const toStart = nextStageToStart(state);
@@ -226,6 +256,25 @@ function ControlStrip({
 
     return { label: null, run: () => {}, enabled: false, note: "Every stage is complete." };
   }, [state, dispatch]);
+
+  if (store.readOnly) {
+    const copy = () => {
+      const id = randomId();
+      void saveLog(id, store.log, { name: state.name || "Untitled", entrants: state.entrants.length });
+      navigate(`/t/${id}`);
+    };
+    return (
+      <div className="no-print border-rule mt-4 flex flex-wrap items-center gap-3 border-b py-3">
+        <span className="text-ink-2 min-w-0 flex-1 text-sm">
+          You are watching. This is the tournament as it was when the link was made — a newer link
+          brings it up to date.
+        </span>
+        <Button onClick={copy} title="A separate tournament on this device, which you can run yourself">
+          Make my own copy
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="no-print border-rule mt-4 flex flex-wrap items-center gap-3 border-b py-3">

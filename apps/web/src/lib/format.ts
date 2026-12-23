@@ -5,29 +5,45 @@
 import type { Match, MatchResult, ScoreConfig, TournamentState } from "@bracketeer/engine";
 import { outcomeOfMatch } from "@bracketeer/engine";
 
+const nameIndex = new WeakMap<TournamentState["entrants"], Map<string, string>>();
+
 export function entrantName(state: TournamentState, id: string | null): string {
   if (!id) return "—";
-  return state.entrants.find((e) => e.id === id)?.name ?? "—";
+  let names = nameIndex.get(state.entrants);
+  if (!names) {
+    names = new Map(state.entrants.map((e) => [e.id, e.name]));
+    nameIndex.set(state.entrants, names);
+  }
+  return names.get(id) ?? "—";
 }
 
-/** The scoreline as it would be written on a results sheet. */
-export function scoreline(result: MatchResult | null, score: ScoreConfig): string {
+/** What a results sheet writes against one side: its score, its sets, its place or its time. */
+export function sideScore(result: MatchResult | null, side: number): string {
   if (!result) return "";
 
   switch (result.kind) {
     case "points":
-      return result.scores.join("–");
+      return String(result.scores[side] ?? "");
     case "sets":
-      return result.sets.map((set) => set.join("–")).join("  ");
+      return result.sets.map((set) => set[side] ?? "").join("  ");
     case "outcome":
       return result.winner === null ? "draw" : "";
-    case "placement":
-      return result.places.map((tier) => tier.map((i) => i + 1).join("=")).join(" ");
-    case "time":
-      return result.times.map((t) => (t === null ? "DNF" : String(t))).join("  ");
-    default:
-      return score.kind;
+    case "placement": {
+      const tier = result.places.findIndex((places) => places.includes(side));
+      // Two tied for second share the place, and the next one is fourth.
+      return tier < 0 ? "" : String(result.places.slice(0, tier).flat().length + 1);
+    }
+    case "time": {
+      const time = result.times[side];
+      return time === null || time === undefined ? "DNF" : String(time);
+    }
   }
+}
+
+/** A typed number, written with a decimal point or a decimal comma. NaN when it is not one. */
+export function toNumber(text: string): number {
+  const clean = text.trim().replace(",", ".");
+  return clean === "" ? Number.NaN : Number(clean);
 }
 
 /** Which side won, for emphasising the winner's name. */
@@ -55,6 +71,13 @@ export function formatTime(iso: string | null): string {
   if (!iso) return "";
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "" : timeOnly.format(date);
+}
+
+/** The day a fixture falls on where the reader is, as a sortable key. */
+export function localDay(iso: string): string {
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export function formatDay(iso: string): string {

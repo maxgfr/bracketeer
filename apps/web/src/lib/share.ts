@@ -79,6 +79,15 @@ export function embedLink(id: string, log: EventLog, config: TournamentConfig): 
   };
 }
 
+/** The name may come from a link somebody else made, and this is pasted into a website. */
+function attribute(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 export function embedSnippet(url: string, title: string): string {
-  return `<iframe src="${url}" width="100%" height="600" style="border:1px solid #ddd" title="${title}"></iframe>`;
+  return `<iframe src="${attribute(url)}" width="100%" height="600" style="border:1px solid #ddd" title="${attribute(title)}"></iframe>`;
 }

@@ -20,7 +20,7 @@ import {
   type EventLog,
 } from "@bracketeer/engine";
 import { describe, expect, it } from "vitest";
-import { logFromWire, SYNC_WIRE_VERSION, wireEnvelope } from "../src/sync/PeerBar.js";
+import { logFromWire, SYNC_WIRE_VERSION, undoneFromWire, wireEnvelope } from "../src/sync/PeerBar.js";
 
 const KEY = "s3cret-organiser-key";
 const TOURNAMENT_ID = "abc123xyz";
@@ -64,6 +64,20 @@ describe("the envelope a peer broadcasts", () => {
   });
 });
 
+describe("an undone event", () => {
+  it("travels, so that the others take it back too", () => {
+    const payload = wireEnvelope(log(), ["organiser:7"]);
+    expect(undoneFromWire(payload)).toEqual(["organiser:7"]);
+    expect(logFromWire(payload)).toEqual(log());
+  });
+
+  it("is none for a device that does not say", () => {
+    for (const payload of [wireEnvelope(log()), "", "null", '{"undone":"x"}']) {
+      expect(undoneFromWire(payload)).toEqual([]);
+    }
+  });
+});
+
 describe("what a peer accepts off the wire", () => {
   it("ignores a payload from an older protocol rather than misreading it", () => {
     // This is what a peer still running the version that leaked the key sends.
@@ -73,6 +87,11 @@ describe("what a peer accepts off the wire", () => {
 
   it("ignores a future version too", () => {
     expect(logFromWire(JSON.stringify({ v: SYNC_WIRE_VERSION + 1, log: log() }))).toBeNull();
+  });
+
+  it("ignores a log that cannot be replayed", () => {
+    const bad = [{ ...log()[0], event: { type: "tournament_created", name: "x", config: { stages: [] } } }];
+    expect(logFromWire(JSON.stringify({ v: SYNC_WIRE_VERSION, log: bad }))).toBeNull();
   });
 
   it("survives rubbish without throwing, so one bad peer cannot take the tab down", () => {

@@ -22,6 +22,8 @@
 
 import { mergeLogs, roomIdFor, type EventLog } from "@bracketeer/engine";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isSound } from "../lib/codec.js";
+import { undoneIn } from "../lib/storage.js";
 import { Label } from "../components/Sheet.js";
 import type { TournamentStore } from "../lib/useTournament.js";
 
@@ -67,8 +69,22 @@ export const SYNC_WIRE_VERSION = 2;
  * is skipped unless `RUN_P2P_TESTS` is set and therefore never ran in CI. The
  * guarantee that matters most was the one nothing was checking.
  */
-export function wireEnvelope(log: EventLog): string {
-  return JSON.stringify({ v: SYNC_WIRE_VERSION, log });
+export function wireEnvelope(log: EventLog, undone: readonly string[] = []): string {
+  // Left out when empty. A device running an older version ignores it.
+  return JSON.stringify({ v: SYNC_WIRE_VERSION, log, ...(undone.length > 0 ? { undone } : {}) });
+}
+
+/**
+ * The events the sender has taken back. Without them the others keep a score
+ * that was undone, and hand it back with the next one they enter.
+ */
+export function undoneFromWire(payload: string): string[] {
+  try {
+    const { undone } = JSON.parse(payload) as { undone?: unknown };
+    return Array.isArray(undone) ? undone.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The log inside a payload, or null if it is not one we should act on. */
@@ -76,7 +92,7 @@ export function logFromWire(payload: string): EventLog | null {
   try {
     const parsed = JSON.parse(payload) as { v?: number; log?: EventLog };
     if (parsed.v !== SYNC_WIRE_VERSION) return null;
-    return Array.isArray(parsed.log) ? parsed.log : null;
+    return Array.isArray(parsed.log) && isSound(parsed.log) ? parsed.log : null;
   } catch {
     // A malformed payload from an unknown peer is ignored rather than allowed
     // to take down the organiser's tab.
@@ -86,6 +102,8 @@ export function logFromWire(payload: string): EventLog | null {
 
 export interface SessionHandlers {
   readLog: () => EventLog;
+  /** Ids of the events undone here, sent along with the log. */
+  readUndone?: () => readonly string[];
   /**
    * The organiser key, used to encrypt signalling — never sent as data.
    *
@@ -94,7 +112,7 @@ export interface SessionHandlers {
    * mean handing it to whoever got in.
    */
   password: string;
-  onIncoming: (log: EventLog) => void;
+  onIncoming: (log: EventLog, undone: string[]) => void;
   onPeerCount: (count: number) => void;
   onError: (message: string) => void;
   /** Anything the transport can pass through for a WebRTC implementation. */
@@ -127,21 +145,22 @@ export async function openSession(roomId: string, handlers: SessionHandlers): Pr
 
   action.onMessage = (payload) => {
     const incoming = logFromWire(payload);
-    if (incoming) handlers.onIncoming(incoming);
+    if (incoming) handlers.onIncoming(incoming, undoneFromWire(payload));
   };
 
   const count = () => Object.keys(room.getPeers()).length;
+  const envelope = (log: EventLog) => wireEnvelope(log, handlers.readUndone?.());
 
   room.onPeerJoin = () => {
     handlers.onPeerCount(count());
     // Whoever arrives gets everything we have; merging sorts out the rest.
-    void action.send(wireEnvelope(handlers.readLog()));
+    void action.send(envelope(handlers.readLog()));
   };
   room.onPeerLeave = () => handlers.onPeerCount(count());
 
   return {
     leave: () => void room.leave(),
-    broadcast: (log) => void action.send(wireEnvelope(log)),
+    broadcast: (log) => void action.send(envelope(log)),
   };
 }
 
@@ -151,6 +170,8 @@ export function usePeers(store: TournamentStore): PeerState {
   const [error, setError] = useState<string | null>(null);
 
   const session = useRef<Session | null>(null);
+  /** Changes on every start and stop, so a session that opens too late is closed. */
+  const attempt = useRef(0);
   // Read through a ref so the room's callbacks always see the current log
   // without the session being torn down and rebuilt on every score.
   const logRef = useRef<EventLog>(store.log);
@@ -158,9 +179,12 @@ export function usePeers(store: TournamentStore): PeerState {
 
   const absorb = store.absorb;
   const writeKey = store.writeKey;
+  const id = store.id;
 
   const start = useCallback(() => {
-    if (session.current) return;
+    // Reached again after a failure: whatever is left of the last try is closed.
+    session.current?.leave();
+    session.current = null;
 
     // A watch link holds no key, so it cannot derive the room and could not be
     // admitted to it. Saying so is better than a button that spins and fails.
@@ -174,25 +198,35 @@ export function usePeers(store: TournamentStore): PeerState {
 
     setStatus("connecting");
     setError(null);
+    attempt.current += 1;
+    const mine = attempt.current;
 
     roomIdFor(writeKey)
       .then((roomId) =>
         openSession(roomId, {
           readLog: () => logRef.current,
+          readUndone: () => [...undoneIn(id)],
           password: writeKey,
-          onIncoming: (incoming) => absorb(mergeLogs([], incoming)),
+          onIncoming: (incoming, undone) => absorb(mergeLogs([], incoming), undone),
           onPeerCount: setCount,
           onError: (message) => {
+            if (attempt.current !== mine) return;
             setStatus("unavailable");
             setError(message);
           },
         }),
       )
       .then((opened) => {
+        // Turned off, or the page was left, while it was still connecting.
+        if (attempt.current !== mine) {
+          opened.leave();
+          return;
+        }
         session.current = opened;
         setStatus("live");
       })
       .catch((cause: unknown) => {
+        if (attempt.current !== mine) return;
         setStatus("unavailable");
         setError(
           cause instanceof Error
@@ -200,9 +234,10 @@ export function usePeers(store: TournamentStore): PeerState {
             : "Live sync could not start. This network may be blocking peer-to-peer connections.",
         );
       });
-  }, [writeKey, absorb]);
+  }, [id, writeKey, absorb]);
 
   const stop = useCallback(() => {
+    attempt.current += 1;
     session.current?.leave();
     session.current = null;
     setStatus("off");
@@ -215,7 +250,14 @@ export function usePeers(store: TournamentStore): PeerState {
     if (status === "live") session.current?.broadcast(store.log);
   }, [store.log, status]);
 
-  useEffect(() => () => session.current?.leave(), []);
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+      session.current?.leave();
+      session.current = null;
+    },
+    [],
+  );
 
   return { status, count, error, start, stop };
 }

@@ -1,0 +1,438 @@
+/**
+ * What a person could lose, or could not do.
+ *
+ * Each of these was found by using the site, and each failed before its fix.
+ */
+
+import {
+  addEntrant,
+  appendEvent,
+  createTournament,
+  replay,
+  startStage,
+  type DomainEvent,
+  type EventEnvelope,
+  type EventLog,
+  type TournamentConfigInput,
+} from "@bracketeer/engine";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App.js";
+import { decode, encode } from "../src/lib/codec.js";
+import { embedSnippet } from "../src/lib/share.js";
+
+const AT = 1_700_000_000_000;
+const four = ["Ana", "Ben", "Cleo", "Dan"];
+
+function build(config: TournamentConfigInput, names: string[], { name = "Club Open", started = true } = {}): EventLog {
+  let log: EventLog = [];
+  const add = (event: DomainEvent) => {
+    log = appendEvent(log, "test", event, AT + log.length);
+  };
+  add(createTournament({ name, config, seed: 42, createdAt: new Date(AT).toISOString() }));
+  names.forEach((entrant, i) => add(addEntrant({ id: `e${i}`, name: entrant, seed: i + 1 })));
+  const first = replay(log).config.stages[0];
+  if (started && first) for (const event of startStage(replay(log), first.id)) add(event);
+  return log;
+}
+
+function store(id: string, log: EventLog) {
+  localStorage.setItem(`bracketeer.log.${id}`, JSON.stringify(log));
+}
+
+function open(log: EventLog, tab = "") {
+  store("demo", log);
+  window.location.hash = tab ? `#/t/demo/${tab}` : "#/t/demo";
+  return render(<App />);
+}
+
+const stored = (id = "demo") => JSON.parse(localStorage.getItem(`bracketeer.log.${id}`) ?? "[]") as EventEnvelope[];
+const points = { score: { kind: "points" as const, target: 13 } };
+
+async function record(user: ReturnType<typeof userEvent.setup>, first: string, second: string) {
+  await user.click((await screen.findAllByRole("button", { name: /enter the score/i }))[0]!);
+  const [a, b] = [...document.querySelectorAll<HTMLInputElement>("form input")];
+  await user.type(a!, first);
+  await user.type(b!, second);
+  await user.click(screen.getByRole("button", { name: "Record" }));
+}
+
+afterEach(() => {
+  window.location.hash = "#/";
+});
+
+describe("another tournament opened in the same tab", () => {
+  it("is the one shown, and the one a score is saved to", async () => {
+    const user = userEvent.setup();
+    store("second", build(points, ["Xan", "Yui", "Zoe", "Wim"], { name: "Second" }));
+    open(build(points, four, { name: "First" }));
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("First");
+
+    act(() => {
+      window.location.hash = "#/t/second";
+    });
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Second"));
+
+    await record(user, "13", "4");
+    await waitFor(() => expect(stored("second").some((e) => e.event.type === "result_reported")).toBe(true));
+    expect(replay(stored("second")).name).toBe("Second");
+    expect(replay(stored("demo")).name).toBe("First");
+  });
+});
+
+describe("undo", () => {
+  it("takes back one renaming, not its last letter", async () => {
+    const user = userEvent.setup();
+    open(build(points, four, { started: false }), "entrants");
+
+    await user.type(screen.getByDisplayValue("Ana"), " Maria");
+    await user.tab();
+    expect(screen.getByDisplayValue("Ana Maria")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByDisplayValue("Ana")).toBeInTheDocument();
+  });
+
+  it("takes back a whole start, not the last round of it", async () => {
+    const user = userEvent.setup();
+    open(build(points, four, { started: false }));
+
+    await user.click(screen.getByRole("button", { name: /start the tournament/i }));
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("button", { name: /start the tournament/i })).toBeInTheDocument();
+  });
+
+  it("does not take back the tournament itself", async () => {
+    const user = userEvent.setup();
+    window.location.hash = "#/new";
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByRole("button", { name: /start the tournament/i });
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
+
+  it("does not give the number of an undone score to the next one", async () => {
+    // Somebody who already has the first keeps it, and never takes in the second.
+    const user = userEvent.setup();
+    open(build(points, four));
+    await record(user, "13", "4");
+    await waitFor(() => expect(stored().some((e) => e.event.type === "result_reported")).toBe(true));
+    const theirs = stored();
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await record(user, "2", "13");
+    await waitFor(() => {
+      const result = stored().find((e) => e.event.type === "result_reported");
+      expect(result?.event).toMatchObject({ result: { scores: [2, 13] } });
+    });
+
+    const mine = stored().find((e) => e.event.type === "result_reported")!;
+    expect(theirs.some((e) => e.id === mine.id)).toBe(false);
+  });
+
+  it("stays undone when an older link comes back", async () => {
+    const user = userEvent.setup();
+    const { unmount } = open(build(points, four));
+    await record(user, "13", "4");
+    await waitFor(() => expect(stored().some((e) => e.event.type === "result_reported")).toBe(true));
+    const older = encode(stored());
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    unmount();
+
+    window.location.hash = `#/t/demo?d=${older}`;
+    render(<App />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText(/1 played/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("the rules, typed", () => {
+  const type = async (label: RegExp | string, text: string) => {
+    const user = userEvent.setup();
+    const field = screen.getByLabelText(label);
+    await user.clear(field);
+    await user.type(field, text);
+    await user.tab();
+    return screen.getByLabelText(label);
+  };
+
+  it("takes the number of sides as it is typed", async () => {
+    open(build(points, four, { started: false }), "rules");
+    expect(await type(/sides per fixture/i, "4")).toHaveValue("4");
+    await waitFor(() => expect(replay(stored()).config.match.sidesPerMatch).toBe(4));
+  });
+
+  it("takes half a point for a draw, with a point or a comma", async () => {
+    open(build(points, four, { started: false }), "rules");
+    expect(await type("A draw", "0.25")).toHaveValue("0.25");
+    expect(await type("A draw", "0,5")).toHaveValue("0.5");
+  });
+
+  it("can leave the points by place blank", async () => {
+    open(build({ score: { kind: "placement", pointsByPlace: [10, 6] } }, four, { started: false }), "rules");
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText(/points by finishing place/i));
+    await user.tab();
+    await waitFor(() => expect(replay(stored()).config.score).toMatchObject({ pointsByPlace: [] }));
+  });
+
+  it("keeps the page when a number makes no sense", async () => {
+    open(build(points, four, { started: false }), "rules");
+    expect(await type(/played to/i, "0")).toHaveValue("13");
+    expect(await type(/played to/i, "abc")).toHaveValue("13");
+  });
+
+  it("refuses a way of recording that contradicts what was already entered, and says so", async () => {
+    const user = userEvent.setup();
+    open(build(points, four));
+    await record(user, "13", "4");
+    await user.click(screen.getByRole("link", { name: "Rules" }));
+    await user.selectOptions(screen.getByLabelText(/a result is recorded as/i), "sets");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/was not applied/i);
+    expect(screen.getByLabelText(/a result is recorded as/i)).toHaveValue("points");
+  });
+
+  it("applies the raw text without putting back what was changed above it", async () => {
+    const user = userEvent.setup();
+    open(build(points, four, { started: false }), "rules");
+    await user.selectOptions(screen.getByLabelText("Tiebreaker 1"), "buchholz");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(screen.getByLabelText("Tiebreaker 1")).toHaveValue("buchholz");
+  });
+});
+
+describe("results on the sheet", () => {
+  const rowOf = async () => {
+    const heading = await screen.findByText("Results");
+    return within(heading.closest("section") as HTMLElement).getAllByRole("listitem")[0] as HTMLElement;
+  };
+
+  it("puts each side's sets against its own name", async () => {
+    const log = build({ score: { kind: "sets", bestOf: 3 } }, ["Ana", "Ben"]);
+    const match = replay(log).matches[0]!;
+    const result = { kind: "sets" as const, sets: [[11, 6], [11, 8]] };
+    open(appendEvent(log, "test", { type: "result_reported", matchId: match.id, result }, AT + 50));
+
+    const lines = [...(await rowOf()).querySelectorAll("div.flex.items-baseline")].map((l) => l.textContent);
+    expect(lines).toEqual(["Ana11  11", "Ben6  8"]);
+  });
+
+  it("puts each time against its own name, and takes a decimal comma", async () => {
+    const user = userEvent.setup();
+    open(build({ score: { kind: "time" } }, ["Ana", "Ben"]));
+    await record(user, "12,4", "11.9");
+    const lines = [...(await rowOf()).querySelectorAll("div.flex.items-baseline")].map((l) => l.textContent);
+    expect(lines).toEqual(["Ana12.4", "Ben11.9"]);
+  });
+
+  it("starts a correction from the score that was entered", async () => {
+    const user = userEvent.setup();
+    open(build(points, four));
+    await record(user, "13", "4");
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Score for Ana")).toHaveValue("13");
+    expect(screen.getByLabelText("Score for Dan")).toHaveValue("4");
+  });
+
+  it("does not take a draw where somebody has to go through", async () => {
+    // It used to, and the next opponent then went through without playing.
+    const user = userEvent.setup();
+    open(build({ score: { kind: "points", allowDraw: true } }, four));
+    await record(user, "1", "1");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/has to go through/i);
+  });
+});
+
+describe("the calendar, west of Greenwich", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = zone;
+    if (zone === undefined) delete process.env.TZ;
+  });
+
+  it("lists an evening fixture under the day it is played", async () => {
+    process.env.TZ = "America/New_York";
+    const log = build(points, ["Ana", "Ben"]);
+    const match = replay(log).matches[0]!;
+    // 20:30 on Saturday 13 June in New York is already Sunday in UTC.
+    const scheduledAt = "2026-06-14T00:30:00.000Z";
+    open(appendEvent(log, "test", { type: "match_scheduled", matchId: match.id, scheduledAt, venueId: null }, AT + 50), "calendar");
+
+    const expected = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date(2026, 5, 13, 12));
+    expect(screen.getByRole("heading", { name: expected })).toBeInTheDocument();
+  });
+});
+
+describe("a watch link", () => {
+  it("does not offer to record a score, that day or the next", async () => {
+    const log = build(points, four);
+    window.location.hash = `#/t/seen?d=${encode(log)}`;
+    const { unmount } = render(<App />);
+    await screen.findByText(/you are watching/i);
+    expect(screen.queryByRole("button", { name: /enter the score/i })).not.toBeInTheDocument();
+    unmount();
+
+    window.location.hash = "#/t/seen";
+    render(<App />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("button", { name: /enter the score/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go live" })).not.toBeInTheDocument();
+  });
+
+  it("can be turned into a tournament of one's own", async () => {
+    const user = userEvent.setup();
+    window.location.hash = `#/t/seen?d=${encode(build(points, four))}`;
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /make my own copy/i }));
+    expect((await screen.findAllByRole("button", { name: /enter the score/i })).length).toBe(2);
+    expect(window.location.hash).not.toContain("seen");
+  });
+
+  it("gains the private fields when the organiser link follows", async () => {
+    const config = { ...points, entrantFields: [{ key: "phone", label: "Phone" }] };
+    let full = build(config, four, { started: false });
+    full = appendEvent(full, "test", { type: "entrant_updated", id: "e0", patch: { meta: { phone: "0612345678" } } }, AT + 40);
+    const watch = JSON.parse(JSON.stringify(full).replace('"phone":"0612345678"', "").replace('{"key":"phone","label":"Phone"}', "")) as EventLog;
+
+    window.location.hash = `#/t/seen?d=${encode(watch)}`;
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1 });
+    unmount();
+
+    window.location.hash = `#/t/seen/entrants?d=${encode(full)}&k=organiserkey01`;
+    render(<App />);
+    expect(await screen.findByDisplayValue("0612345678")).toBeInTheDocument();
+  });
+});
+
+describe("something that is not a tournament", () => {
+  const broken = { ...appendEvent([], "x", addEntrant({ id: "a", name: "A" }), AT)[0]! };
+
+  it("gives a message instead of an empty page, from a link", async () => {
+    const log = [{ ...broken, event: { type: "entrant_added", entrant: { id: "a" } } }] as unknown as EventLog;
+    window.location.hash = `#/t/bad/entrants?d=${encode(log)}`;
+    render(<App />);
+    expect(await screen.findByText(/could not be read/i)).toBeInTheDocument();
+  });
+
+  it("is not opened or saved, from a file", async () => {
+    const user = userEvent.setup();
+    window.location.hash = "#/";
+    render(<App />);
+    for (const log of [[], [{ ...broken, event: { type: "entrant_added", entrant: { id: "a" } } }]]) {
+      const file = new File([JSON.stringify({ format: "bracketeer", version: 1, log })], "t.json", { type: "application/json" });
+      await user.upload(screen.getByLabelText(/open a tournament file/i), file);
+      expect(await screen.findByText(/damaged/i)).toBeInTheDocument();
+    }
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("bracketeer.log."))).toEqual([]);
+  });
+});
+
+describe("a name somebody else chose", () => {
+  it("stays a name in the code pasted into a website", () => {
+    const code = embedSnippet("https://x.test/#/embed/a?d=b", 'Club "A"><img src=x onerror=alert(1)>');
+    const page = new DOMParser().parseFromString(code, "text/html");
+    expect(page.querySelectorAll("img")).toHaveLength(0);
+    expect(page.querySelector("iframe")?.getAttribute("title")).toBe('Club "A"><img src=x onerror=alert(1)>');
+  });
+});
+
+describe("a private field that was removed", () => {
+  it("does not go out with the watch link", async () => {
+    const user = userEvent.setup();
+    let log = build({ ...points, entrantFields: [{ key: "phone", label: "Phone" }] }, four, { started: false });
+    log = appendEvent(log, "test", { type: "entrant_updated", id: "e0", patch: { meta: { phone: "0612345678" } } }, AT + 40);
+    open(log, "entrants");
+    const row = screen.getByRole("checkbox", { name: /share/i }).closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("link", { name: "Share" }));
+
+    const link = (await screen.findByLabelText(/watch link/i)) as HTMLInputElement;
+    const carried = JSON.stringify(decode(/[?&]d=([^&]+)/.exec(link.value)?.[1] ?? ""));
+    expect(carried).not.toContain("0612345678");
+  });
+});
+
+describe("removing a tournament", () => {
+  it("can be taken back, since this may be the only copy", async () => {
+    const user = userEvent.setup();
+    store("demo", build(points, four));
+    localStorage.setItem("bracketeer.index", JSON.stringify([{ id: "demo", name: "Club Open", updatedAt: AT, entrants: 4 }]));
+    window.location.hash = "#/";
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /remove club open/i }));
+    await user.click(await screen.findByRole("button", { name: /put it back/i }));
+    expect(await screen.findByRole("link", { name: "Club Open" })).toBeInTheDocument();
+    await waitFor(() => expect(replay(stored()).entrants).toHaveLength(4));
+  });
+});
+
+describe("a ladder", () => {
+  it("takes a challenge, and moves the winner up", async () => {
+    const user = userEvent.setup();
+    open(build({ ...points, stages: [{ kind: "ladder", id: "main", challengeRange: 3 }] }, four));
+
+    await user.selectOptions(screen.getByLabelText("Challenger"), "4. Dan");
+    await user.selectOptions(screen.getByLabelText("Challenged"), "2. Ben");
+    await user.click(screen.getByRole("button", { name: /add the challenge/i }));
+    await record(user, "5", "13");
+    await user.click(screen.getByRole("link", { name: "Standings" }));
+
+    const ladder = (await screen.findByText("The ladder")).closest("section") as HTMLElement;
+    expect(within(ladder).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1Ana", "2Dan", "3Ben", "4Cleo"]);
+  });
+});
+
+describe("the score sheet over the draw", () => {
+  it("holds the focus, and gives it back to the fixture", async () => {
+    const user = userEvent.setup();
+    open(build(points, four), "draw");
+    const fixture = (await screen.findAllByRole("button", { name: /versus/i }))[0]!;
+    await user.click(fixture);
+    const dialog = await screen.findByRole("dialog");
+    for (let i = 0; i < 8; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(fixture);
+  });
+});
+
+describe("a browser that stores nothing", () => {
+  it("still opens the tournament that was just typed in", async () => {
+    const user = userEvent.setup();
+    const setItem = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    window.location.hash = "#/new";
+    render(<App />);
+    fireEvent.change(screen.getByPlaceholderText(/Marie Dubois/), { target: { value: four.join("\n") } });
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(await screen.findByText(/4 entrants/)).toBeInTheDocument();
+    expect(await screen.findByText(/refusing to save/i)).toBeInTheDocument();
+    setItem.mockRestore();
+  });
+});
+
+const leave = vi.fn(async () => undefined);
+vi.mock("trystero/nostr", () => ({
+  joinRoom: () => ({
+    makeAction: () => ({ send: async () => undefined, onMessage: null }),
+    getPeers: () => ({}),
+    leave,
+  }),
+}));
+
+describe("live sync", () => {
+  it("stays off when it was turned off while it was connecting", async () => {
+    open(build(points, four));
+    fireEvent.click(await screen.findByRole("button", { name: "Go live" }));
+    fireEvent.click(screen.getByRole("button", { name: "…" }));
+    await waitFor(() => expect(leave).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Go live" })).toBeInTheDocument();
+  });
+});

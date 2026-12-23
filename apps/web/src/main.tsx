@@ -8,13 +8,16 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
 
 // Tournaments are read synchronously during render, so the database is loaded first.
-void initStorage().then(() =>
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  ),
-);
+// Whatever happens to it, the page is drawn.
+void initStorage()
+  .catch(() => undefined)
+  .then(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  );
 
 /**
  * Tournaments are often run in halls with no usable signal, so the app caches

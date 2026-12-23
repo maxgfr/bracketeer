@@ -73,7 +73,8 @@ deliberately send.
   its link with the same function, and the watch link is the default everywhere.
 - **Private by default** — a custom entrant field (a phone number, a licence number, an emergency
   contact) stays on your device until you tick it to share. Private means *absent*: the value and
-  the column are both missing from the watch link, rather than hidden inside it.
+  the column are both missing from the watch link, rather than hidden inside it. That includes a
+  column you have since removed: its values stay in the older events, so they are taken out too.
 - **A file** — JSON export, any time. This is the copy to keep.
 - **Live sync** — several phones can update the same tournament at once, peer to peer. It is
   between **organiser links only**: the room is derived from the organiser key, so finding it
@@ -81,7 +82,8 @@ deliberately send.
   and the app says so instead of offering a button that fails.
 - **Print and embed** — the sheet prints properly, and `/embed/:id` gives a read-only view for a
   club website, carrying the same redaction as the watch link.
-- **Offline** — a service worker caches the app, because sports halls have bad signal.
+- **Offline** — a service worker caches the app from the first visit, because sports halls have bad
+  signal. When the network is too slow to answer, the last complete version opens instead.
 
 **Honest limitations:** peer-to-peer sync introduces devices to each other through public
 third-party relays, and only works while at least one participant has the page open. Some networks

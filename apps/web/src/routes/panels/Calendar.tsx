@@ -7,7 +7,14 @@
  * software does not.
  */
 
-import { findConflicts, planSchedule, scheduleEvents, toIcs } from "@bracketeer/engine";
+import {
+  findConflicts,
+  planSchedule,
+  scheduleEvents,
+  toIcs,
+  type ScheduleConflict,
+  type TournamentState,
+} from "@bracketeer/engine";
 import { useMemo, useState } from "react";
 import {
   Button,
@@ -20,7 +27,7 @@ import {
   NumberInput,
   Section,
 } from "../../components/Sheet.js";
-import { entrantName, formatDay, formatTime } from "../../lib/format.js";
+import { entrantName, formatDateTime, formatDay, formatTime, localDay, toNumber } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 
 export function CalendarPanel({ store }: { store: Store }) {
@@ -44,7 +51,7 @@ export function CalendarPanel({ store }: { store: Store }) {
   const byDay = useMemo(() => {
     const days = new Map<string, typeof dated>();
     for (const match of dated) {
-      const day = (match.scheduledAt ?? "").slice(0, 10);
+      const day = localDay(match.scheduledAt ?? "");
       days.set(day, [...(days.get(day) ?? []), match]);
     }
     return [...days.entries()];
@@ -60,8 +67,8 @@ export function CalendarPanel({ store }: { store: Store }) {
     const nextSchedule = {
       ...schedule,
       startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-      matchDurationMinutes: Math.max(1, Number(duration) || schedule.matchDurationMinutes),
-      breakBetweenRoundsMinutes: Math.max(0, Number(gap) || 0),
+      matchDurationMinutes: Math.max(1, Math.round(toNumber(duration) || schedule.matchDurationMinutes)),
+      breakBetweenRoundsMinutes: Math.max(0, Math.round(toNumber(gap) || 0)),
       venues,
     };
 
@@ -69,7 +76,10 @@ export function CalendarPanel({ store }: { store: Store }) {
 
     dispatch([
       { type: "config_replaced", config: { ...state.config, schedule: nextSchedule } },
-      ...scheduleEvents(plan),
+      ...(startsAt
+        ? scheduleEvents(plan)
+        : // No start time: the fixtures go back to having none.
+          dated.map((m) => ({ type: "match_scheduled" as const, matchId: m.id, scheduledAt: null, venueId: null }))),
     ]);
   };
 
@@ -80,13 +90,13 @@ export function CalendarPanel({ store }: { store: Store }) {
     anchor.href = url;
     anchor.download = `${slug(state.name)}.ics`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
   return (
     <div className="space-y-12">
       <Section label="Timings" meta={state.matches.length === 0 ? "Draw the fixtures first" : undefined}>
-        <div className="grid gap-5 py-5 sm:grid-cols-2">
+        <fieldset disabled={store.readOnly} className="grid min-w-0 gap-5 py-5 sm:grid-cols-2">
           <Field label="First fixture starts" hint="Leave blank to run the tournament without a clock.">
             <input
               type="datetime-local"
@@ -121,9 +131,9 @@ export function CalendarPanel({ store }: { store: Store }) {
               className={`${inputClass} resize-y font-mono text-sm`}
             />
           </Field>
-        </div>
+        </fieldset>
         <div className="flex flex-wrap items-center gap-3 pb-5">
-          <Button variant="primary" onClick={apply} disabled={state.matches.length === 0}>
+          <Button variant="primary" onClick={apply} disabled={state.matches.length === 0 || store.readOnly}>
             Lay out the schedule
           </Button>
           <Button onClick={download} disabled={dated.length === 0}>
@@ -139,7 +149,7 @@ export function CalendarPanel({ store }: { store: Store }) {
         <div className="space-y-2">
           {conflicts.slice(0, 6).map((conflict, i) => (
             <Notice key={i} tone="warn">
-              {conflict.message}
+              {conflictText(state, conflict)}
             </Notice>
           ))}
         </div>
@@ -152,7 +162,7 @@ export function CalendarPanel({ store }: { store: Store }) {
         </Empty>
       ) : (
         byDay.map(([day, fixtures]) => (
-          <Section key={day} label={formatDay(day)} meta={`${fixtures.length} fixtures`}>
+          <Section key={day} label={formatDay(fixtures[0]?.scheduledAt ?? day)} meta={`${fixtures.length} fixtures`}>
             <ul>
               {fixtures.map((match) => (
                 <li key={match.id} className="border-rule flex items-center gap-3 border-b py-2.5">
@@ -176,6 +186,19 @@ export function CalendarPanel({ store }: { store: Store }) {
       )}
     </div>
   );
+}
+
+/** The engine names things by id. The person reading this knows them by name. */
+function conflictText(state: TournamentState, conflict: ScheduleConflict): string {
+  const matches = state.matches.filter((m) => conflict.matchIds.includes(m.id));
+  const when = formatDateTime(matches[0]?.scheduledAt ?? null);
+  if (conflict.kind === "venue_over_capacity") {
+    const venue = state.config.schedule.venues.find((v) => v.id === matches[0]?.venueId)?.name ?? "One court";
+    return `${venue} has ${matches.length} fixtures at ${when}.`;
+  }
+  const [first, ...rest] = matches.map((m) => m.sides.map((s) => s.entrantId));
+  const shared = (first ?? []).find((id) => id !== null && rest.every((ids) => ids.includes(id))) ?? null;
+  return `${entrantName(state, shared)} is in two fixtures at ${when}.`;
 }
 
 /** `datetime-local` wants local wall-clock time, not an ISO instant. */

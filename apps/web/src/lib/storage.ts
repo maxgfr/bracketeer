@@ -12,12 +12,17 @@
  * localStorage. `initStorage` opens the database and loads it into memory before
  * the first render, so reads stay synchronous; each write updates memory at once
  * and resolves to whether the browser actually stored it.
+ *
+ * The same tournament can be open in two tabs. Each write therefore adds to what
+ * the database holds instead of replacing it, and tells the other tabs. What was
+ * undone is remembered by id, or adding would bring it back.
  */
 
-import type { EventLog } from "@bracketeer/engine";
+import { replay, sortLog, type EventEnvelope, type EventLog } from "@bracketeer/engine";
 
 const INDEX_KEY = "bracketeer.index";
 const LOG_PREFIX = "bracketeer.log.";
+const UNDONE_PREFIX = "bracketeer.undone.";
 const ACTOR_KEY = "bracketeer.actor";
 const THEME_KEY = "bracketeer.theme";
 
@@ -31,6 +36,8 @@ export interface StoredTournament {
   updatedAt: number;
   /** Entrant count, so the list can be useful without replaying every log. */
   entrants: number;
+  /** This copy came from a watch link: it can be read here, not run. */
+  watching?: boolean;
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -52,7 +59,77 @@ function writeJson(key: string, value: unknown): boolean {
 }
 
 /** The database and its content in memory, once `initStorage` has opened it. */
-let db: { handle: IDBDatabase; index: StoredTournament[]; logs: Map<string, EventLog> } | null = null;
+let db: {
+  handle: IDBDatabase;
+  index: StoredTournament[];
+  logs: Map<string, EventLog>;
+  channel: BroadcastChannel | null;
+} | null = null;
+
+/** Logs the browser refused to store, kept so the tab can go on with them. */
+const unsaved = new Map<string, EventLog>();
+/** Ids of undone events, per tournament. */
+const undone = new Map<string, Set<string>>();
+
+/** The ids undone in this tournament, here or on a device it syncs with. */
+export function undoneIn(id: string): Set<string> {
+  let ids = undone.get(id);
+  if (!ids) {
+    const stored = db ? [] : readJson<unknown>(`${UNDONE_PREFIX}${id}`, []);
+    ids = new Set(Array.isArray(stored) ? (stored as string[]) : []);
+    undone.set(id, ids);
+  }
+  return ids;
+}
+
+const listeners = new Set<(id: string) => void>();
+
+/** Called with a tournament's id when another tab changed what is stored. */
+export function onStored(listener: (id: string) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+const contentOf = (e: EventEnvelope) => JSON.stringify([e.actor, e.lamport, e.at, e.event]);
+
+/**
+ * What two tabs know together.
+ *
+ * Tabs share one actor, so both can give the same number to different events. A
+ * plain merge would keep one and drop the other: ours takes the next free number.
+ */
+export function combineTabs(stored: EventLog, mine: EventLog, without: ReadonlySet<string>): EventLog {
+  const byId = new Map(stored.filter((e) => !without.has(e.id)).map((e) => [e.id, e]));
+  const known = new Set(stored.map(contentOf));
+  const self = actorId();
+  const clashes: EventEnvelope[] = [];
+  for (const envelope of mine) {
+    if (without.has(envelope.id)) continue;
+    const there = byId.get(envelope.id);
+    if (!there || envelope.actor !== self) byId.set(envelope.id, envelope);
+    else if (!known.has(contentOf(envelope))) clashes.push(envelope);
+  }
+  let seq = highestSeq([...byId.values()], self, without);
+  for (const envelope of clashes) {
+    seq += 1;
+    byId.set(`${self}:${seq}`, { ...envelope, id: `${self}:${seq}`, seq });
+  }
+  return sortLog([...byId.values()]);
+}
+
+/** The highest number an actor has used, undone events included. */
+export function highestSeq(log: EventLog, actor: string, without: ReadonlySet<string>): number {
+  let highest = 0;
+  for (const e of log) if (e.actor === actor && e.seq > highest) highest = e.seq;
+  for (const id of without) {
+    if (id.startsWith(`${actor}:`)) highest = Math.max(highest, Number(id.slice(actor.length + 1)) || 0);
+  }
+  return highest;
+}
+
+export function sameEvents(a: EventLog, b: EventLog): boolean {
+  return a.length === b.length && a.every((e, i) => e.id === b[i]?.id);
+}
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -70,16 +147,60 @@ function done(tx: IDBTransaction): Promise<void> {
 }
 
 /** One transaction over both stores; false when the browser refused it. */
-async function transact(run: (logs: IDBObjectStore, meta: IDBObjectStore) => void): Promise<boolean> {
+async function transact(
+  run: (logs: IDBObjectStore, meta: IDBObjectStore) => void | Promise<void>,
+): Promise<boolean> {
   if (!db) return false;
+  let tx: IDBTransaction | null = null;
   try {
-    const tx = db.handle.transaction([LOGS, META], "readwrite");
-    run(tx.objectStore(LOGS), tx.objectStore(META));
-    await done(tx);
+    tx = db.handle.transaction([LOGS, META], "readwrite");
+    const finished = done(tx);
+    finished.catch(() => undefined);
+    await run(tx.objectStore(LOGS), tx.objectStore(META));
+    await finished;
     return true;
   } catch {
+    try {
+      // All of it or none of it: never a log without its place in the list.
+      tx?.abort();
+    } catch {
+      /* already over */
+    }
     return false;
   }
+}
+
+/** The list as the database has it now, which another tab may have changed. */
+async function changeIndex(
+  meta: IDBObjectStore,
+  change: (index: StoredTournament[]) => StoredTournament[],
+): Promise<StoredTournament[]> {
+  const stored = await request(meta.get(INDEX_KEY));
+  const next = change(Array.isArray(stored) ? (stored as StoredTournament[]) : []);
+  meta.put(next, INDEX_KEY);
+  return next;
+}
+
+/** Another tab wrote: read that tournament and the list again. */
+async function refresh(id: string): Promise<void> {
+  if (!db) return;
+  try {
+    const tx = db.handle.transaction([LOGS, META], "readonly");
+    const meta = tx.objectStore(META);
+    const [log, ids, index] = await Promise.all([
+      request(tx.objectStore(LOGS).get(id)),
+      request(meta.get(`${UNDONE_PREFIX}${id}`)),
+      request(meta.get(INDEX_KEY)),
+    ]);
+    if (!db) return;
+    if (Array.isArray(ids)) for (const one of ids as string[]) undoneIn(id).add(one);
+    if (Array.isArray(log)) db.logs.set(id, log as EventLog);
+    else db.logs.delete(id);
+    if (Array.isArray(index)) db.index = index as StoredTournament[];
+  } catch {
+    return;
+  }
+  for (const listener of listeners) listener(id);
 }
 
 /** Tournaments an earlier version left in localStorage (unreadable entries are left where they are). */
@@ -123,18 +244,35 @@ export async function initStorage(factory: IDBFactory | undefined = globalThis.i
   }
   try {
     const tx = handle.transaction([LOGS, META], "readonly");
-    const [ids, values, stored] = await Promise.all([
+    const [ids, values, metaKeys, metaValues] = await Promise.all([
       request(tx.objectStore(LOGS).getAllKeys()),
       request(tx.objectStore(LOGS).getAll()),
-      request(tx.objectStore(META).get(INDEX_KEY)),
+      request(tx.objectStore(META).getAllKeys()),
+      request(tx.objectStore(META).getAll()),
     ]);
     ids.forEach((key, i) => logs.set(String(key), values[i] as EventLog));
+    const stored: unknown = metaValues[metaKeys.indexOf(INDEX_KEY)];
     index = Array.isArray(stored) ? (stored as StoredTournament[]) : [];
+    metaKeys.forEach((key, i) => {
+      if (String(key).startsWith(UNDONE_PREFIX) && Array.isArray(metaValues[i])) {
+        undone.set(String(key).slice(UNDONE_PREFIX.length), new Set(metaValues[i] as string[]));
+      }
+    });
   } catch {
     handle.close();
     return;
   }
-  db = { handle, index, logs };
+  // A tab could write over the list another one had just added to, which left
+  // the tournament stored but unreachable. Those go back on the list.
+  const listed = new Set(index.map((t) => t.id));
+  for (const [id, log] of logs) {
+    const entry = listed.has(id) ? null : summarise(id, log);
+    if (entry) index = [...index, entry];
+  }
+
+  const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(DB_NAME) : null;
+  if (channel) channel.onmessage = (event) => void refresh(String(event.data));
+  db = { handle, index, logs, channel };
 
   const legacy = legacyTournaments();
   if (legacy.logs.size === 0) return;
@@ -160,10 +298,29 @@ export async function initStorage(factory: IDBFactory | undefined = globalThis.i
   }
 }
 
+/** A list entry worked out from the log itself, or null when it cannot be read. */
+function summarise(id: string, log: EventLog): StoredTournament | null {
+  try {
+    const state = replay(log);
+    if (!state.name && state.entrants.length === 0) return null;
+    return {
+      id,
+      name: state.name || "Untitled",
+      entrants: state.entrants.length,
+      updatedAt: log.reduce((latest, e) => Math.max(latest, e.at), 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Closes the database and forgets what was loaded (tests). */
 export function closeStorage(): void {
   db?.handle.close();
+  db?.channel?.close();
   db = null;
+  unsaved.clear();
+  undone.clear();
 }
 
 export function listTournaments(): StoredTournament[] {
@@ -173,7 +330,12 @@ export function listTournaments(): StoredTournament[] {
 
 export function loadLog(id: string): EventLog | null {
   if (db) return db.logs.get(id) ?? null;
-  return readJson<EventLog | null>(`${LOG_PREFIX}${id}`, null);
+  return unsaved.get(id) ?? readJson<EventLog | null>(`${LOG_PREFIX}${id}`, null);
+}
+
+/** Whether this device only has the tournament because somebody sent a watch link. */
+export function isWatching(id: string): boolean {
+  return listTournaments().some((t) => t.id === id && t.watching === true);
 }
 
 /** Resolves to false when the browser refused to store it (private mode, full quota). */
@@ -183,35 +345,67 @@ export async function saveLog(
   summary: Omit<StoredTournament, "id" | "updatedAt">,
 ): Promise<boolean> {
   const entry = { id, updatedAt: Date.now(), ...summary };
+  const without = undoneIn(id);
   if (db) {
     db.logs.set(id, log);
     db.index = [...db.index.filter((t) => t.id !== id), entry];
-    const index = db.index;
-    return transact((logs, meta) => {
-      logs.put(log, id);
-      meta.put(index, INDEX_KEY);
+    let stored: EventLog = log;
+    let changed = true;
+    const ok = await transact(async (logs, meta) => {
+      const [before, ids] = await Promise.all([
+        request(logs.get(id)),
+        request(meta.get(`${UNDONE_PREFIX}${id}`)),
+      ]);
+      const known = Array.isArray(ids) ? (ids as string[]).length : 0;
+      if (Array.isArray(ids)) for (const one of ids as string[]) without.add(one);
+      if (Array.isArray(before)) {
+        stored = combineTabs(before as EventLog, log, without);
+        changed = !sameEvents(before as EventLog, stored) || known !== without.size;
+      }
+      logs.put(stored, id);
+      if (without.size > 0) meta.put([...without], `${UNDONE_PREFIX}${id}`);
+      const index = await changeIndex(meta, (all) => [...all.filter((t) => t.id !== id), entry]);
+      if (db) db.index = index;
     });
+    if (!ok || !db) return ok;
+    db.logs.set(id, stored);
+    if (changed) db.channel?.postMessage(id);
+    if (!sameEvents(stored, log)) for (const listener of listeners) listener(id);
+    return true;
   }
-  const ok = writeJson(`${LOG_PREFIX}${id}`, log);
-  if (!ok) return false;
+  const before = readJson<EventLog | null>(`${LOG_PREFIX}${id}`, null);
+  const next = Array.isArray(before) ? combineTabs(before, log, without) : log;
+  const ok = writeJson(`${LOG_PREFIX}${id}`, next);
+  if (!ok) {
+    unsaved.set(id, log);
+    return false;
+  }
+  unsaved.delete(id);
+  if (without.size > 0) writeJson(`${UNDONE_PREFIX}${id}`, [...without]);
+  if (!sameEvents(next, log)) for (const listener of listeners) listener(id);
   const index = readJson<StoredTournament[]>(INDEX_KEY, []).filter((t) => t.id !== id);
   index.push(entry);
   return writeJson(INDEX_KEY, index);
 }
 
 export function forgetTournament(id: string): void {
+  unsaved.delete(id);
   if (db) {
+    const { channel } = db;
     db.logs.delete(id);
     db.index = db.index.filter((t) => t.id !== id);
-    const index = db.index;
-    void transact((logs, meta) => {
+    void transact(async (logs, meta) => {
       logs.delete(id);
-      meta.put(index, INDEX_KEY);
+      meta.delete(`${UNDONE_PREFIX}${id}`);
+      await changeIndex(meta, (all) => all.filter((t) => t.id !== id));
+    }).then((ok) => {
+      if (ok) channel?.postMessage(id);
     });
     return;
   }
   try {
     localStorage.removeItem(`${LOG_PREFIX}${id}`);
+    localStorage.removeItem(`${UNDONE_PREFIX}${id}`);
   } catch {
     /* nothing we can do, and nothing worth interrupting the user for */
   }

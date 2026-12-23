@@ -10,8 +10,9 @@
 import { groupStandings, overallStandings, stageStandings } from "@bracketeer/engine";
 import { StandingsTable } from "../../components/StandingsTable.js";
 import { Empty, Label, Section } from "../../components/Sheet.js";
-import { STAGE_LABELS, TIEBREAKER_TITLES } from "../../lib/format.js";
+import { entrantName, STAGE_LABELS, TIEBREAKER_TITLES } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
+import { ladderOf } from "./Challenges.js";
 
 export function StandingsPanel({ store }: { store: Store }) {
   const { state, ratings } = store;
@@ -21,9 +22,23 @@ export function StandingsPanel({ store }: { store: Store }) {
   }
 
   const tiebreakers = state.config.standings.tiebreakers;
+  const ladder = ladderOf(state);
 
   return (
     <div className="space-y-12">
+      {/* On a ladder the rungs are the ranking. The table below only counts results. */}
+      {ladder ? (
+        <Section label="The ladder" meta="A win takes the place of the one you beat">
+          <ol>
+            {ladder.order.map((id, i) => (
+              <li key={id} className="border-rule flex items-baseline gap-3 border-b py-2">
+                <span className="tnum text-ink-2 w-8 shrink-0 text-right font-mono text-sm">{i + 1}</span>
+                <span className="text-ink min-w-0 text-sm font-medium wrap-anywhere">{entrantName(state, id)}</span>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      ) : null}
       {state.stages.map((runtime) => {
         const config = state.config.stages.find((s) => s.id === runtime.id);
         const label = config?.name || STAGE_LABELS[config?.kind ?? ""] || runtime.id;

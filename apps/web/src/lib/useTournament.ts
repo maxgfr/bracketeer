@@ -12,7 +12,6 @@ import {
   mergeLogs,
   ratingValues,
   replay,
-  undoLast,
   appendEvent,
   type DomainEvent,
   type EventLog,
@@ -21,10 +20,16 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   actorId,
+  combineTabs,
+  highestSeq,
+  isWatching,
   loadLog,
+  onStored,
   rememberWriteKey,
+  sameEvents,
   saveLog,
   storedWriteKey,
+  undoneIn,
   writeKeyFor,
 } from "./storage.js";
 
@@ -38,20 +43,51 @@ export interface TournamentStore {
   writeKey: string;
   /** False when this device opened a watch link: it can look, not push. */
   canPush: boolean;
+  /** This copy came from a watch link and nothing else: it shows, it does not record. */
+  readOnly: boolean;
   log: EventLog;
   state: TournamentState;
   ratings: Map<string, number>;
   /** Append events and persist. */
   dispatch: (events: DomainEvent | DomainEvent[]) => void;
-  /** Merge a log arriving from a peer or a file. */
-  absorb: (incoming: EventLog) => void;
-  /** Replace the log wholesale, as an import does. */
-  replace: (log: EventLog) => void;
+  /** Merge a log arriving from a peer, with the ids of the events it has undone. */
+  absorb: (incoming: EventLog, undone?: readonly string[]) => void;
+  /** Take back everything the last press did, on every device in the room. */
   undo: () => void;
   canUndo: boolean;
+  /** The last change was left out: the tournament could not be worked out with it. */
+  refused: boolean;
   /** False when the browser refused to persist — private mode, or a full quota. */
   persisted: boolean;
   actor: string;
+}
+
+/** Replaying is the expensive part, so each log is replayed once. */
+const states = new WeakMap<EventLog, TournamentState>();
+function stateOf(log: EventLog): TournamentState {
+  let state = states.get(log);
+  if (!state) {
+    state = replay(log);
+    states.set(log, state);
+  }
+  return state;
+}
+
+/** Rules can contradict what was already recorded, and then there is no state to show. */
+function canReplay(log: EventLog): boolean {
+  try {
+    stateOf(log);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The events one press of a button produced: they carry the same time. */
+function lastPress(log: EventLog, actor: string): EventLog {
+  const mine = log.filter((e) => e.actor === actor && e.event.type !== "tournament_created");
+  const last = mine[mine.length - 1];
+  return last ? mine.filter((e) => e.at === last.at) : [];
 }
 
 export function useTournament(
@@ -79,20 +115,25 @@ export function useTournament(
    * the address, and demoting a helper to a spectator overnight would be worse
    * than useless.
    */
-  const { writeKey, canPush } = useMemo(() => {
+  const [{ writeKey, canPush, readOnly }] = useState(() => {
     if (keyFromLink) {
       rememberWriteKey(id, keyFromLink);
-      return { writeKey: keyFromLink, canPush: true };
+      return { writeKey: keyFromLink, canPush: true, readOnly: false };
     }
 
     const held = storedWriteKey(id);
-    if (held) return { writeKey: held, canPush: true };
+    if (held) return { writeKey: held, canPush: true, readOnly: false };
 
+    // A copy that came by watch link stays one on the next visit, when the
+    // address no longer says so.
+    const watching = isWatching(id);
     // A link that carried the tournament but no key is somebody watching.
-    if (fromLink && fromLink.length > 0) return { writeKey: "", canPush: false };
+    if (watching || (fromLink && fromLink.length > 0)) {
+      return { writeKey: "", canPush: false, readOnly: watching || loadLog(id) === null };
+    }
 
-    return { writeKey: writeKeyFor(id), canPush: true };
-  }, [id, keyFromLink, fromLink]);
+    return { writeKey: writeKeyFor(id), canPush: true, readOnly: false };
+  });
 
   /**
    * A link and a local copy are merged, never one chosen over the other.
@@ -105,13 +146,34 @@ export function useTournament(
    * Merging is always safe here. The log is an append-only set of immutable
    * events with a total order, so the union is exactly what both devices should
    * have, and no event can be lost by it.
+   *
+   * What was undone here stays undone, whatever an older link still carries. And
+   * an organiser link fills in the private fields a watch link had left out: same
+   * events, so its version of everybody else's goes first.
    */
-  const [log, setLog] = useState<EventLog>(() =>
-    mergeLogs(loadLog(id) ?? [], fromLink ?? []),
-  );
+  const [log, setLog] = useState<EventLog>(() => {
+    const local = loadLog(id) ?? [];
+    const link = fromLink ?? [];
+    const merged = keyFromLink
+      ? mergeLogs(local.filter((e) => e.actor === actor), mergeLogs(link, local))
+      : mergeLogs(local, link);
+    const without = undoneIn(id);
+    const next = merged.filter((e) => !without.has(e.id));
+    return canReplay(next) ? next : local;
+  });
   const [persisted, setPersisted] = useState(true);
+  const [refused, setRefused] = useState(false);
 
-  const state = useMemo(() => replay(log), [log]);
+  /** The log every change starts from, so two in one go cannot overwrite each other. */
+  const current = useRef(log);
+  const change = useCallback((next: EventLog): boolean => {
+    if (!canReplay(next)) return false;
+    current.current = next;
+    setLog(next);
+    return true;
+  }, []);
+
+  const state = stateOf(log);
   const ratings = useMemo(() => ratingValues(computeRatings(state)), [state]);
 
   // Persist whenever the log changes, including changes arriving from a peer.
@@ -122,51 +184,70 @@ export function useTournament(
     void saveLog(id, log, {
       name: state.name || "Untitled",
       entrants: state.entrants.length,
+      ...(readOnly ? { watching: true } : {}),
     }).then(setPersisted);
-  }, [id, log, state.name, state.entrants.length]);
+  }, [id, log, state.name, state.entrants.length, readOnly]);
+
+  // The same tournament open in another tab.
+  useEffect(
+    () =>
+      onStored((changed) => {
+        if (changed !== id) return;
+        const next = combineTabs(loadLog(id) ?? [], current.current, undoneIn(id));
+        if (!sameEvents(next, current.current)) change(next);
+      }),
+    [id, change],
+  );
 
   const dispatch = useCallback(
     (events: DomainEvent | DomainEvent[]) => {
       const list = Array.isArray(events) ? events : [events];
-      if (list.length === 0) return;
-      setLog((current) => {
-        let next = current;
-        for (const event of list) next = appendEvent(next, actor, event, Date.now());
-        return next;
-      });
+      if (readOnly || list.length === 0) return;
+      // One time for the whole press, which is what undo takes back.
+      const at = Date.now();
+      let next = current.current;
+      const used = highestSeq(next, actor, undoneIn(id));
+      for (const event of list) next = appendEvent(next, actor, event, at, used);
+      setRefused(!change(next));
     },
-    [actor],
+    [id, actor, change, readOnly],
   );
 
-  const absorb = useCallback((incoming: EventLog) => {
-    setLog((current) => {
-      const merged = mergeLogs(current, incoming);
+  const absorb = useCallback(
+    (incoming: EventLog, gone: readonly string[] = []) => {
+      const without = undoneIn(id);
+      for (const one of gone) without.add(one);
+      const merged = mergeLogs(current.current, incoming).filter((e) => !without.has(e.id));
       // Nothing new: keep the existing array so React skips the re-render.
-      return merged.length === current.length ? current : merged;
-    });
-  }, []);
-
-  const replace = useCallback((next: EventLog) => setLog(next), []);
+      if (!sameEvents(merged, current.current)) change(merged);
+    },
+    [id, change],
+  );
 
   const undo = useCallback(() => {
-    setLog((current) => undoLast(current, actor));
-  }, [actor]);
+    const gone = new Set(lastPress(current.current, actor).map((e) => e.id));
+    if (gone.size === 0) return;
+    if (!change(current.current.filter((e) => !gone.has(e.id)))) return;
+    for (const one of gone) undoneIn(id).add(one);
+    setRefused(false);
+  }, [id, actor, change]);
 
-  const canUndo = useMemo(() => log.some((e) => e.actor === actor), [log, actor]);
+  const canUndo = useMemo(() => lastPress(log, actor).length > 0, [log, actor]);
 
   return {
     id,
     writeKey,
     // Holding the key, or having made this tournament here, is what allows it.
     canPush,
+    readOnly,
     log,
     state,
     ratings,
     dispatch,
     absorb,
-    replace,
     undo,
     canUndo,
+    refused,
     persisted,
     actor,
   };

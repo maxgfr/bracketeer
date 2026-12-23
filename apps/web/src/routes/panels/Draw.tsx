@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bracket } from "../../components/Bracket.js";
 import { ScoreEntry } from "../../components/ScoreEntry.js";
 import { Button, Empty, Figure, Label, Marker, Section } from "../../components/Sheet.js";
-import { entrantName, scoreline, STAGE_LABELS, winningSideIndex } from "../../lib/format.js";
+import { entrantName, sideScore, STAGE_LABELS, winningSideIndex } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 
 const BRACKET_ORDER: BracketSlot[] = ["main", "lower", "consolation", "grand_final", "third_place"];
@@ -23,6 +23,8 @@ export function DrawPanel({ store }: { store: Store }) {
   if (state.matches.length === 0) {
     return <Empty title="The draw has not been made">Start the tournament to draw the first round.</Empty>;
   }
+
+  const select = store.readOnly ? undefined : setEditing;
 
   return (
     <div className="space-y-12">
@@ -46,7 +48,7 @@ export function DrawPanel({ store }: { store: Store }) {
                     <RoundList
                       store={store}
                       matches={matches.filter((m) => m.groupId === group.id)}
-                      onEdit={setEditing}
+                      onEdit={select}
                     />
                   </div>
                 ))}
@@ -60,12 +62,12 @@ export function DrawPanel({ store }: { store: Store }) {
                     matches={matches}
                     bracket={bracket}
                     selectedId={editing?.id ?? null}
-                    onSelect={setEditing}
+                    onSelect={select}
                   />
                 ))}
               </div>
             ) : (
-              <RoundList store={store} matches={matches} onEdit={setEditing} />
+              <RoundList store={store} matches={matches} onEdit={select} />
             )}
           </Section>
         );
@@ -110,39 +112,57 @@ function ScoreSheet({
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const returnFocusTo = useRef<Element | null>(null);
+  // Read while rendering: by the time an effect runs, the score field has focus.
+  const [returnFocusTo] = useState(() => document.activeElement as HTMLElement | null);
+  // A score arriving from another device redraws the page. It must not run the
+  // effect again, which would take the focus out of the field being typed in.
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
 
   useEffect(() => {
-    returnFocusTo.current = document.activeElement;
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onDismiss();
+      if (event.key === "Escape") dismiss.current();
+      if (event.key !== "Tab" || !panel.current) return;
+      // The page behind is out of reach until the sheet is closed.
+      const stops = panel.current.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)");
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const at = document.activeElement;
+      const outside = !panel.current.contains(at) || at === panel.current;
+      if (event.shiftKey ? at === first || outside : at === last || outside) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
     document.addEventListener("keydown", onKeyDown);
 
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
-      (returnFocusTo.current as HTMLElement | null)?.focus?.();
+      returnFocusTo?.focus?.();
     };
-  }, [onDismiss]);
+  }, [returnFocusTo]);
 
   return (
     <div className="no-print fixed inset-0 z-20 flex items-end justify-center">
       <button
         type="button"
+        tabIndex={-1}
         aria-label="Close score entry"
         onClick={onDismiss}
         className="absolute inset-0 bg-black/25"
       />
       <div
         ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={`Score for ${label}`}
-        className="border-rule-strong bg-paper-raised relative w-full max-w-lg border-t-2 p-5 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.3)]"
+        className="border-rule-strong bg-paper-raised relative max-h-dvh w-full max-w-lg overflow-y-auto border-t-2 p-5 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.3)]"
       >
         <div className="flex items-baseline justify-between gap-4">
           <Label>{label}</Label>
@@ -163,7 +183,7 @@ function RoundList({
 }: {
   store: Store;
   matches: Match[];
-  onEdit: (match: Match) => void;
+  onEdit?: (match: Match) => void;
 }) {
   const { state } = store;
   const rounds = [...new Set(matches.map((m) => m.roundIndex))].sort((a, b) => a - b);
@@ -181,8 +201,7 @@ function RoundList({
             <ul className="mt-1.5">
               {inRound.map((match) => {
                 const winner = winningSideIndex(match, state.config.score);
-                const parts = scoreline(match.result, state.config.score).split("–");
-                const clickable = match.status === "ready" || match.status === "complete";
+                const clickable = onEdit && (match.status === "ready" || match.status === "complete");
 
                 const content = (
                   <div className="flex items-center gap-3 py-2">
@@ -210,7 +229,7 @@ function RoundList({
                               ? side.entrantId
                                 ? "bye"
                                 : ""
-                              : (parts[i] ?? "")}
+                              : sideScore(match.result, i)}
                           </Figure>
                         </div>
                       ))}
@@ -223,7 +242,7 @@ function RoundList({
                     {clickable ? (
                       <button
                         type="button"
-                        onClick={() => onEdit(match)}
+                        onClick={() => onEdit?.(match)}
                         className="hover:bg-paper-sunk block w-full text-left transition-colors"
                       >
                         {content}

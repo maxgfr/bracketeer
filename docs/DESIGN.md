@@ -53,7 +53,9 @@ and `replay(log)` produces the state. One decision pays for itself four times:
   wrong. This is also why opening a shared link *merges* with whatever is already
   stored rather than replacing it: choosing either side would throw away real
   work, and the union cannot.
-- **Undo is dropping an event.**
+- **Undo is dropping an event.** Its number is never given to another event, and
+  the device remembers it, so a union with a copy that still has the event does
+  not bring it back.
 - **It is reproducible**, which makes golden-file testing possible.
 
 Wall-clock time is recorded but never used for ordering — phones in a hall

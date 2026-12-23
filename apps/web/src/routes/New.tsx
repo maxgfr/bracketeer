@@ -102,7 +102,9 @@ export function NewTournament() {
       );
     });
 
-    saveLog(id, log, { name: title, entrants: entrants.length });
+    // The browser may clear a site it considers unused. This is the only copy.
+    void navigator.storage?.persist?.().catch(() => undefined);
+    void saveLog(id, log, { name: title, entrants: entrants.length });
     navigate(`/t/${id}`);
   };
 

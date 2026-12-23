@@ -19,16 +19,17 @@ import {
 import { useState } from "react";
 import {
   Button,
+  DraftInput,
+  DraftNumber,
   Field,
   inputClass,
   Label,
   Notice,
-  NumberInput,
   Section,
   Select,
 } from "../../components/Sheet.js";
 import { ShapeDiagram } from "../../components/ShapeDiagram.js";
-import { STAGE_LABELS, TIEBREAKER_TITLES } from "../../lib/format.js";
+import { STAGE_LABELS, TIEBREAKER_TITLES, toNumber } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 
 const TIEBREAKER_KEYS: TiebreakerKey[] = [
@@ -56,8 +57,14 @@ export function ConfigPanel({ store }: { store: Store }) {
     dispatch({ type: "config_replaced", config: next });
   };
 
+  /** Commit a typed number, or leave the setting alone when it is not one that fits. */
+  const whole = (text: string, least: number, commit: (value: number) => void) => {
+    const value = Math.round(toNumber(text));
+    if (value >= least) commit(value);
+  };
+
   return (
-    <div className="space-y-12">
+    <fieldset disabled={store.readOnly} className="min-w-0 space-y-12">
       {drawn ? (
         <Notice>
           Fixtures have already been drawn. Changing the scoring or the structure now will be
@@ -89,13 +96,12 @@ export function ConfigPanel({ store }: { store: Store }) {
           </Field>
 
           <Field label="Sides per fixture" hint="Two is head-to-head. Three or more is a free-for-all.">
-            <NumberInput
+            <DraftNumber
               value={config.match.sidesPerMatch}
-              onChange={(e) =>
-                update({
-                  ...config,
-                  match: { ...config.match, sidesPerMatch: Math.max(2, Number(e.target.value) || 2) },
-                })
+              onCommit={(text) =>
+                whole(text, 2, (sidesPerMatch) =>
+                  update({ ...config, match: { ...config.match, sidesPerMatch } }),
+                )
               }
             />
           </Field>
@@ -127,14 +133,14 @@ export function ConfigPanel({ store }: { store: Store }) {
           {config.score.kind === "points" ? (
             <>
               <Field label="Played to" hint="Leave blank for open-ended scoring such as goals.">
-                <NumberInput
+                <DraftNumber
                   value={config.score.target ?? ""}
-                  onChange={(e) =>
-                    update({
-                      ...config,
-                      score: { ...config.score, target: e.target.value === "" ? null : Number(e.target.value) },
-                    } as TournamentConfig)
-                  }
+                  onCommit={(text) => {
+                    const set = (target: number | null) =>
+                      update({ ...config, score: { ...config.score, target } } as TournamentConfig);
+                    if (text.trim() === "") set(null);
+                    else whole(text, 1, set);
+                  }}
                   placeholder="13"
                 />
               </Field>
@@ -150,15 +156,14 @@ export function ConfigPanel({ store }: { store: Store }) {
 
           {config.score.kind === "sets" ? (
             <Field label="Best of" hint="How many sets at most.">
-              <NumberInput
+              <DraftNumber
                 value={config.score.bestOf}
-                onChange={(e) =>
-                  update({
-                    ...config,
-                    score: { ...config.score, bestOf: Math.max(1, Number(e.target.value) || 1) },
-                  } as TournamentConfig)
+                onCommit={(text) =>
+                  whole(text, 1, (bestOf) =>
+                    update({ ...config, score: { ...config.score, bestOf } } as TournamentConfig),
+                  )
                 }
-                />
+              />
             </Field>
           ) : null}
 
@@ -177,16 +182,18 @@ export function ConfigPanel({ store }: { store: Store }) {
               label="Points by finishing place"
               hint="Comma separated, best first. Leave blank to score by reverse order."
             >
-              <input
+              <DraftInput
                 value={config.score.pointsByPlace.join(", ")}
-                onChange={(e) =>
+                onCommit={(text) =>
                   update({
                     ...config,
                     score: {
                       ...config.score,
-                      pointsByPlace: e.target.value
+                      pointsByPlace: text
                         .split(",")
-                        .map((v) => Number(v.trim()))
+                        // A blank is a trailing comma, not a place worth nothing.
+                        .filter((v) => v.trim() !== "")
+                        .map(Number)
                         .filter((v) => Number.isFinite(v)),
                     },
                   } as TournamentConfig)
@@ -353,20 +360,20 @@ export function ConfigPanel({ store }: { store: Store }) {
           </Field>
           {(["win", "draw", "loss", "bye"] as const).map((key) => (
             <Field key={key} label={key === "bye" ? "A bye" : `A ${key}`}>
-              <input
+              <DraftNumber
+                decimal
                 value={config.standings.pointsSystem[key]}
-                onChange={(e) =>
+                onCommit={(text) => {
+                  const value = toNumber(text);
+                  if (!Number.isFinite(value)) return;
                   update({
                     ...config,
                     standings: {
                       ...config.standings,
-                      pointsSystem: {
-                        ...config.standings.pointsSystem,
-                        [key]: Number(e.target.value) || 0,
-                      },
+                      pointsSystem: { ...config.standings.pointsSystem, [key]: value },
                     },
-                  })
-                }
+                  });
+                }}
               />
             </Field>
           ))}
@@ -481,18 +488,17 @@ export function ConfigPanel({ store }: { store: Store }) {
           {config.rating.system === "elo" ? (
             <>
               <Field label="K-factor" hint="How far one result can move a rating.">
-                <input
+                <DraftNumber
                   value={config.rating.elo.k}
-                  onChange={(e) =>
-                    update({
-                      ...config,
-                      rating: {
-                        ...config.rating,
-                        elo: { ...config.rating.elo, k: Number(e.target.value) || 24 },
-                      },
-                    })
+                  onCommit={(text) =>
+                    whole(text, 1, (k) =>
+                      update({
+                        ...config,
+                        rating: { ...config.rating, elo: { ...config.rating.elo, k } },
+                      }),
+                    )
                   }
-              />
+                />
               </Field>
               <Toggle
                 label="Weight by margin of victory"
@@ -567,7 +573,7 @@ export function ConfigPanel({ store }: { store: Store }) {
       </Section>
 
       <RawConfig store={store} />
-    </div>
+    </fieldset>
   );
 }
 
@@ -607,7 +613,10 @@ function Toggle({
  */
 function RawConfig({ store }: { store: Store }) {
   const { state, dispatch } = store;
-  const [text, setText] = useState(() => JSON.stringify(state.config, null, 2));
+  // Only what was typed here is kept apart. Untouched, the text follows the
+  // controls above, or applying it would quietly put their old values back.
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? JSON.stringify(state.config, null, 2);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -635,7 +644,7 @@ function RawConfig({ store }: { store: Store }) {
           value={text}
           spellCheck={false}
           onChange={(e) => {
-            setText(e.target.value);
+            setDraft(e.target.value);
             setSaved(false);
             check(e.target.value);
           }}
@@ -651,6 +660,7 @@ function RawConfig({ store }: { store: Store }) {
               const parsed = check(text);
               if (!parsed) return;
               dispatch({ type: "config_replaced", config: parsed as never });
+              setDraft(null);
               setSaved(true);
             }}
           >
@@ -659,7 +669,7 @@ function RawConfig({ store }: { store: Store }) {
           <Button
             variant="quiet"
             onClick={() => {
-              setText(JSON.stringify(state.config, null, 2));
+              setDraft(null);
               setProblem(null);
               setSaved(false);
             }}

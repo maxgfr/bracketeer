@@ -11,8 +11,9 @@ import type { Match } from "@bracketeer/engine";
 import { useState } from "react";
 import { ScoreEntry } from "../../components/ScoreEntry.js";
 import { Button, Empty, Figure, Label, Marker, Section } from "../../components/Sheet.js";
-import { entrantName, formatTime, scoreline, winningSideIndex } from "../../lib/format.js";
+import { entrantName, formatTime, sideScore, winningSideIndex } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
+import { Challenges } from "./Challenges.js";
 
 export function FixturesPanel({ store }: { store: Store }) {
   const { state, dispatch } = store;
@@ -26,13 +27,31 @@ export function FixturesPanel({ store }: { store: Store }) {
     .reverse();
   const waiting = state.matches.filter((m) => m.status === "pending");
 
+  const challenges = <Challenges store={store} />;
+
   if (state.matches.length === 0) {
     return (
-      <Empty title="No fixtures yet">
-        Add your entrants, then start the tournament to draw the first round.
-      </Empty>
+      <div className="space-y-12">
+        {challenges}
+        <Empty title="No fixtures yet">
+          {state.stages.length > 0
+            ? "Fixtures appear here as they are made."
+            : "Add your entrants, then start the tournament to draw the first round."}
+        </Empty>
+      </div>
     );
   }
+
+  const names = (match: Match) => (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      {match.sides.map((side, i) => (
+        <span key={i} className="text-ink min-w-0 text-xl leading-tight font-medium wrap-anywhere sm:text-2xl">
+          {entrantName(state, side.entrantId)}
+          {i < match.sides.length - 1 ? <span className="text-ink-3 px-2 font-normal">v</span> : null}
+        </span>
+      ))}
+    </div>
+  );
 
   const record = (match: Match) => (
     <ScoreEntry
@@ -49,6 +68,7 @@ export function FixturesPanel({ store }: { store: Store }) {
 
   return (
     <div className="space-y-12">
+      {challenges}
       <Section
         label="To be played"
         meta={ready.length > 0 ? `${ready.length} awaiting a score` : undefined}
@@ -77,22 +97,15 @@ export function FixturesPanel({ store }: { store: Store }) {
 
                 {editing === match.id ? (
                   <div className="mt-3 pl-4">{record(match)}</div>
+                ) : store.readOnly ? (
+                  <div className="mt-1.5 pl-4">{names(match)}</div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setEditing(match.id)}
                     className="mt-1.5 block w-full pl-4 text-left"
                   >
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      {match.sides.map((side, i) => (
-                        <span key={i} className="text-ink text-xl leading-tight font-medium sm:text-2xl">
-                          {entrantName(state, side.entrantId)}
-                          {i < match.sides.length - 1 ? (
-                            <span className="text-ink-3 px-2 font-normal">v</span>
-                          ) : null}
-                        </span>
-                      ))}
-                    </div>
+                    {names(match)}
                     <span className="text-signal-ink sheet-label mt-1.5 inline-block">
                       Enter the score
                     </span>
@@ -109,7 +122,6 @@ export function FixturesPanel({ store }: { store: Store }) {
           <ul>
             {played.map((match) => {
               const winner = winningSideIndex(match, state.config.score);
-              const parts = scoreline(match.result, state.config.score).split("–");
 
               return (
                 <li
@@ -135,12 +147,12 @@ export function FixturesPanel({ store }: { store: Store }) {
                               {entrantName(state, side.entrantId)}
                             </span>
                             <Figure emphasis={winner === i}>
-                              {match.status === "bye" ? (side.entrantId ? "bye" : "") : (parts[i] ?? "")}
+                              {match.status === "bye" ? (side.entrantId ? "bye" : "") : sideScore(match.result, i)}
                             </Figure>
                           </div>
                         ))}
                       </div>
-                      {match.status !== "bye" ? (
+                      {match.status !== "bye" && !store.readOnly ? (
                         <Button
                           variant="quiet"
                           className="no-print"

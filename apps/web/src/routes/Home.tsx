@@ -5,31 +5,40 @@
  * somebody standing in a car park about to run an event.
  */
 
-import { replay } from "@bracketeer/engine";
-import { useMemo, useRef, useState } from "react";
+import { replay, type EventLog } from "@bracketeer/engine";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Masthead } from "../components/Masthead.js";
 import { Button, Empty, Figure, Label, Notice, Row, Section } from "../components/Sheet.js";
-import { decode } from "../lib/codec.js";
+import { decodeFile } from "../lib/codec.js";
 import { STAGE_LABELS } from "../lib/format.js";
-import { forgetTournament, listTournaments, randomId, saveLog } from "../lib/storage.js";
-import { fromJsonFile } from "@bracketeer/engine";
+import {
+  forgetTournament,
+  listTournaments,
+  loadLog,
+  onStored,
+  randomId,
+  saveLog,
+  type StoredTournament,
+} from "../lib/storage.js";
 
 export function Home() {
   const navigate = useNavigate();
   const [tournaments, setTournaments] = useState(() => listTournaments());
   const [error, setError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ entry: StoredTournament; log: EventLog } | null>(null);
+  useEffect(() => onStored(() => setTournaments(listTournaments())), []);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const openFile = async (file: File) => {
     try {
-      const log = fromJsonFile(await file.text());
+      const log = decodeFile(await file.text());
       const state = replay(log);
       const id = randomId();
       saveLog(id, log, { name: state.name || "Imported", entrants: state.entrants.length });
       navigate(`/t/${id}`);
     } catch (cause) {
-      // fromJsonFile explains a wrong-format or newer-version file usefully.
+      // decodeFile explains a wrong-format or newer-version file usefully.
       // Anything else is a JSON parse error, whose message means nothing to
       // somebody who just picked the wrong file out of their downloads.
       const message = cause instanceof Error ? cause.message : "";
@@ -39,6 +48,15 @@ export function Home() {
           : "That file could not be read. It should be a .json file exported from Bracketeer.",
       );
     }
+  };
+
+  /** This device may hold the only copy, so one tap is not the end of it. */
+  const putBack = () => {
+    if (!removed) return;
+    const { id, name, entrants, watching } = removed.entry;
+    void saveLog(id, removed.log, { name, entrants, ...(watching ? { watching } : {}) });
+    setTournaments(listTournaments());
+    setRemoved(null);
   };
 
   return (
@@ -83,6 +101,14 @@ export function Home() {
 
       <div className="mt-10">
         <Section label="On this device" meta={tournaments.length > 0 ? `${tournaments.length} saved` : undefined}>
+          {removed ? (
+            <div role="status" className="bg-paper-sunk mt-3 flex flex-wrap items-center gap-3 px-3 py-2">
+              <span className="text-ink-2 min-w-0 flex-1 text-sm wrap-anywhere">
+                {removed.entry.name} was removed from this device.
+              </span>
+              <Button onClick={putBack}>Put it back</Button>
+            </div>
+          ) : null}
           {tournaments.length === 0 ? (
             <Empty title="Nothing here yet">
               Tournaments you create are kept in this browser. Share the link or export a file
@@ -112,8 +138,10 @@ export function Home() {
                       ariaLabel={`Remove ${tournament.name} from this device`}
                       title={`Remove ${tournament.name} from this device`}
                       onClick={() => {
+                        const log = loadLog(tournament.id);
                         forgetTournament(tournament.id);
                         setTournaments(listTournaments());
+                        setRemoved(log ? { entry: tournament, log } : null);
                       }}
                     >
                       Remove
@@ -176,6 +204,7 @@ function Explainer() {
         <a
           className="hover:text-ink underline underline-offset-2"
           href="https://github.com/maxgfr/bracketeer"
+          rel="noopener"
         >
           Source on GitHub
         </a>
@@ -183,15 +212,4 @@ function Explainer() {
       </p>
     </div>
   );
-}
-
-/** Shared by the routes that need to read a tournament out of the link. */
-export function logFromHash(search: string) {
-  const data = new URLSearchParams(search).get("d");
-  if (!data) return null;
-  try {
-    return decode(data);
-  } catch {
-    return null;
-  }
 }

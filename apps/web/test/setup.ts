@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import { closeStorage } from "../src/lib/storage.js";
 
 beforeEach(() => {
   localStorage.clear();
@@ -33,5 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  // What a refused write keeps in memory belongs to one page, so to one test.
+  closeStorage();
   vi.restoreAllMocks();
 });

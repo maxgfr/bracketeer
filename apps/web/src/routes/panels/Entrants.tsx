@@ -10,6 +10,8 @@ import { addEntrant } from "@bracketeer/engine";
 import { useState } from "react";
 import {
   Button,
+  DraftInput,
+  DraftNumber,
   Empty,
   Field,
   Figure,
@@ -17,10 +19,10 @@ import {
   inputClass,
   Label,
   Notice,
-  NumberInput,
   Section,
 } from "../../components/Sheet.js";
 import { randomId } from "../../lib/storage.js";
+import { toNumber } from "../../lib/format.js";
 import type { Store } from "../Tournament.js";
 
 export function EntrantsPanel({ store }: { store: Store }) {
@@ -46,7 +48,8 @@ export function EntrantsPanel({ store }: { store: Store }) {
   };
 
   return (
-    <div className="space-y-12">
+    // Disabled as a whole on a watch copy: the list is there to be read.
+    <fieldset disabled={store.readOnly} className="min-w-0 space-y-12">
       <Section label="Entrants" meta={`${state.entrants.filter((e) => e.status === "active").length} active`}>
         {state.entrants.length === 0 ? (
           <Empty title="Nobody has entered yet">Add names below and they will be seeded in the order you list them.</Empty>
@@ -61,33 +64,26 @@ export function EntrantsPanel({ store }: { store: Store }) {
               >
                 <label className="shrink-0">
                   <span className="sr-only">Seed for {entrant.name}</span>
-                  <NumberInput
+                  <DraftNumber
                     value={entrant.seed ?? ""}
                     placeholder="—"
-                    onChange={(e) =>
-                      dispatch({
-                        type: "entrant_updated",
-                        id: entrant.id,
-                        patch: {
-                          seed: e.target.value === "" ? null : Number(e.target.value),
-                        },
-                      })
-                    }
+                    onCommit={(text) => {
+                      const seed = text.trim() === "" ? null : toNumber(text);
+                      if (Number.isNaN(seed)) return;
+                      dispatch({ type: "entrant_updated", id: entrant.id, patch: { seed } });
+                    }}
                     className="w-14 min-h-9 text-center"
                   />
                 </label>
 
                 <label className="min-w-40 flex-1">
                   <span className="sr-only">Name of entrant {entrant.seed ?? ""}</span>
-                  <input
+                  <DraftInput
                     value={entrant.name}
-                    onChange={(e) =>
-                      dispatch({
-                        type: "entrant_updated",
-                        id: entrant.id,
-                        patch: { name: e.target.value },
-                      })
-                    }
+                    onCommit={(text) => {
+                      const name = text.trim();
+                      if (name) dispatch({ type: "entrant_updated", id: entrant.id, patch: { name } });
+                    }}
                     className={`${inlineInputClass} w-full font-medium`}
                   />
                 </label>
@@ -97,14 +93,14 @@ export function EntrantsPanel({ store }: { store: Store }) {
                     <span className="sr-only">
                       {field.label} for {entrant.name}
                     </span>
-                    <input
+                    <DraftInput
                       value={entrant.meta[field.key] ?? ""}
                       placeholder={field.label}
-                      onChange={(e) =>
+                      onCommit={(text) =>
                         dispatch({
                           type: "entrant_updated",
                           id: entrant.id,
-                          patch: { meta: { ...entrant.meta, [field.key]: e.target.value } },
+                          patch: { meta: { ...entrant.meta, [field.key]: text } },
                         })
                       }
                       className={`${inlineInputClass} w-28`}
@@ -239,7 +235,7 @@ export function EntrantsPanel({ store }: { store: Store }) {
         </ul>
         <AddField store={store} />
       </Section>
-    </div>
+    </fieldset>
   );
 }
 

@@ -152,6 +152,15 @@ body {
   border-radius: 2px;
 }
 
+/* iOS zooms the whole page into a field whose text is smaller than this. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* Respect a reader who has asked for less movement. */
 @media (prefers-reduced-motion: reduce) {
   *,

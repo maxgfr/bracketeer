@@ -10,7 +10,7 @@
 
 import type { BracketSlot, Match, TournamentState } from "@bracketeer/engine";
 import { useLayoutEffect, useRef, useState } from "react";
-import { BRACKET_LABELS, entrantName, scoreline, winningSideIndex } from "../lib/format.js";
+import { BRACKET_LABELS, entrantName, sideScore, winningSideIndex } from "../lib/format.js";
 import { Figure, Label } from "./Sheet.js";
 
 const COLUMN_WIDTH = 208;
@@ -160,7 +160,6 @@ function BracketMatch({
   selected: boolean;
 }) {
   const winner = winningSideIndex(match, state.config.score);
-  const line = scoreline(match.result, state.config.score).split("–");
   const interactive = onSelect && (match.status === "ready" || match.status === "complete");
 
   const body = (
@@ -193,7 +192,7 @@ function BracketMatch({
             {entrantName(state, side.entrantId)}
           </span>
           <Figure emphasis={winner === i} className="text-sm">
-            {match.status === "bye" ? (side.entrantId ? "bye" : "") : (line[i] ?? "")}
+            {match.status === "bye" ? (side.entrantId ? "bye" : "") : sideScore(match.result, i)}
           </Figure>
         </div>
       ))}

@@ -10,9 +10,15 @@
  * without knowing what any of them are.
  */
 
-import type { Match, MatchResult, ScoreConfig, TournamentState } from "@bracketeer/engine";
+import {
+  normalizeResult,
+  type Match,
+  type MatchResult,
+  type ScoreConfig,
+  type TournamentState,
+} from "@bracketeer/engine";
 import { useEffect, useRef, useState } from "react";
-import { entrantName } from "../lib/format.js";
+import { entrantName, toNumber } from "../lib/format.js";
 import { Button, inputClass, Label } from "./Sheet.js";
 
 interface Props {
@@ -27,19 +33,69 @@ export function ScoreEntry({ state, match, onSubmit, onCancel, autoFocus = true 
   const score = state.config.score;
   const sides = match.sides.map((side) => entrantName(state, side.entrantId));
 
+  /** Correcting a result starts from what was recorded, not from blank fields. */
+  const recorded = match.result;
+
+  /**
+   * Another fixture waits for the winner of this one. A draw sends nobody on,
+   * which the bracket reads as an empty seat: the next opponent goes through
+   * without playing.
+   */
+  const feedsAnother = state.matches.some((m) =>
+    m.sides.some((s) => s.source !== null && s.source.from !== "qualifier" && s.source.matchId === match.id),
+  );
+  const refuse = (result: MatchResult): string | null =>
+    feedsAnother && normalizeResult(result, score, sides.length).isDraw
+      ? "Somebody has to go through. Give the deciding point to the side that did."
+      : null;
+
   switch (score.kind) {
     case "points":
-      return <PointsEntry sides={sides} score={score} onSubmit={onSubmit} onCancel={onCancel} autoFocus={autoFocus} />;
+      return (
+        <PointsEntry
+          sides={sides}
+          score={score}
+          initial={recorded?.kind === "points" ? recorded.scores : []}
+          refuse={refuse}
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+          autoFocus={autoFocus}
+        />
+      );
     case "sets":
-      return <SetsEntry sides={sides} score={score} onSubmit={onSubmit} onCancel={onCancel} autoFocus={autoFocus} />;
+      return (
+        <SetsEntry
+          sides={sides}
+          score={score}
+          initial={recorded?.kind === "sets" ? recorded.sets : []}
+          refuse={refuse}
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+          autoFocus={autoFocus}
+        />
+      );
     case "outcome":
-      return <OutcomeEntry sides={sides} score={score} onSubmit={onSubmit} onCancel={onCancel} />;
+      return <OutcomeEntry sides={sides} score={score} refuse={refuse} onSubmit={onSubmit} onCancel={onCancel} />;
     case "placement":
       return <PlacementEntry sides={sides} onSubmit={onSubmit} onCancel={onCancel} />;
     case "time":
-      return <TimeEntry sides={sides} onSubmit={onSubmit} onCancel={onCancel} autoFocus={autoFocus} />;
+      return (
+        <TimeEntry
+          sides={sides}
+          initial={recorded?.kind === "time" ? recorded.times : []}
+          refuse={refuse}
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+          autoFocus={autoFocus}
+        />
+      );
   }
 }
+
+const typed = (value: number | null | undefined): string => (value === null || value === undefined ? "" : String(value));
+
+/** The next key replaces what is there, which is what correcting a figure is. */
+const selectAll = (event: React.FocusEvent<HTMLInputElement>) => event.currentTarget.select();
 
 function Actions({ onCancel, submitLabel = "Record" }: { onCancel?: () => void; submitLabel?: string }) {
   return (
@@ -59,17 +115,21 @@ function Actions({ onCancel, submitLabel = "Record" }: { onCancel?: () => void; 
 function PointsEntry({
   sides,
   score,
+  initial,
+  refuse,
   onSubmit,
   onCancel,
   autoFocus,
 }: {
   sides: string[];
   score: Extract<ScoreConfig, { kind: "points" }>;
+  initial: readonly number[];
+  refuse: (r: MatchResult) => string | null;
   onSubmit: (r: MatchResult) => void;
   onCancel?: () => void;
   autoFocus: boolean;
 }) {
-  const [values, setValues] = useState<string[]>(() => sides.map(() => ""));
+  const [values, setValues] = useState<string[]>(() => sides.map((_, i) => typed(initial[i])));
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
 
@@ -79,7 +139,7 @@ function PointsEntry({
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const scores = values.map((v) => Number(v));
+    const scores = values.map(toNumber);
 
     if (values.some((v) => v.trim() === "") || scores.some((n) => !Number.isFinite(n))) {
       setError("Enter a score for each side.");
@@ -103,7 +163,10 @@ function PointsEntry({
       return;
     }
 
-    onSubmit({ kind: "points", scores });
+    const result: MatchResult = { kind: "points", scores };
+    const problem = refuse(result);
+    if (problem) setError(problem);
+    else onSubmit(result);
   };
 
   return (
@@ -119,9 +182,10 @@ function PointsEntry({
                 setError(null);
                 setValues((v) => v.map((old, j) => (i === j ? e.target.value : old)));
               }}
-              inputMode="numeric"
+              onFocus={selectAll}
               // A dedicated numeric keypad matters more than the field looking tidy.
-              pattern="[0-9]*"
+              // The point is on it only where the rules take half points.
+              inputMode={score.integerOnly ? "numeric" : "decimal"}
               aria-label={`Score for ${name}`}
               className={`${inputClass} tnum w-20 shrink-0 text-center font-mono text-lg`}
               placeholder={score.target ? String(score.target) : "0"}
@@ -142,19 +206,23 @@ function PointsEntry({
 function SetsEntry({
   sides,
   score,
+  initial,
+  refuse,
   onSubmit,
   onCancel,
   autoFocus,
 }: {
   sides: string[];
   score: Extract<ScoreConfig, { kind: "sets" }>;
+  initial: readonly (readonly number[])[];
+  refuse: (r: MatchResult) => string | null;
   onSubmit: (r: MatchResult) => void;
   onCancel?: () => void;
   autoFocus: boolean;
 }) {
   const maxSets = score.bestOf;
   const [sets, setSets] = useState<string[][]>(() =>
-    Array.from({ length: maxSets }, () => sides.map(() => "")),
+    Array.from({ length: Math.max(maxSets, initial.length) }, (_, s) => sides.map((_, i) => typed(initial[s]?.[i]))),
   );
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
@@ -171,11 +239,18 @@ function SetsEntry({
       setError("Enter at least one set.");
       return;
     }
-    if (played.some((set) => set.some((v) => v.trim() === "" || !Number.isFinite(Number(v))))) {
+    if (played.some((set) => set.some((v) => v.trim() === "" || !Number.isFinite(toNumber(v))))) {
       setError("Fill in both scores for every set you played.");
       return;
     }
-    onSubmit({ kind: "sets", sets: played.map((set) => set.map(Number)) });
+    if (played.some((set) => set.some((v) => toNumber(v) < 0))) {
+      setError("Scores cannot be negative.");
+      return;
+    }
+    const result: MatchResult = { kind: "sets", sets: played.map((set) => set.map(toNumber)) };
+    const problem = refuse(result);
+    if (problem) setError(problem);
+    else onSubmit(result);
   };
 
   return (
@@ -204,8 +279,8 @@ function SetsEntry({
                     ),
                   );
                 }}
+                onFocus={selectAll}
                 inputMode="numeric"
-                pattern="[0-9]*"
                 aria-label={`Set ${s + 1}, ${sides[i]}`}
                 className={`${inputClass} tnum w-14 text-center font-mono`}
               />
@@ -226,14 +301,24 @@ function SetsEntry({
 function OutcomeEntry({
   sides,
   score,
+  refuse,
   onSubmit,
   onCancel,
 }: {
   sides: string[];
   score: Extract<ScoreConfig, { kind: "outcome" }>;
+  refuse: (r: MatchResult) => string | null;
   onSubmit: (r: MatchResult) => void;
   onCancel?: () => void;
 }) {
+  const [error, setError] = useState<string | null>(null);
+  const draw = () => {
+    const result: MatchResult = { kind: "outcome", winner: null };
+    const problem = refuse(result);
+    if (problem) setError("Somebody has to go through, so this fixture cannot end in a draw.");
+    else onSubmit(result);
+  };
+
   return (
     <div className="space-y-2">
       {sides.map((name, i) => (
@@ -242,9 +327,14 @@ function OutcomeEntry({
         </Button>
       ))}
       {score.allowDraw ? (
-        <Button className="w-full justify-start" onClick={() => onSubmit({ kind: "outcome", winner: null })}>
+        <Button className="w-full justify-start" onClick={draw}>
           Draw
         </Button>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-signal-ink text-sm">
+          {error}
+        </p>
       ) : null}
       {onCancel ? (
         <Button variant="quiet" onClick={onCancel}>
@@ -320,16 +410,20 @@ function PlacementEntry({
 
 function TimeEntry({
   sides,
+  initial,
+  refuse,
   onSubmit,
   onCancel,
   autoFocus,
 }: {
   sides: string[];
+  initial: readonly (number | null)[];
+  refuse: (r: MatchResult) => string | null;
   onSubmit: (r: MatchResult) => void;
   onCancel?: () => void;
   autoFocus: boolean;
 }) {
-  const [values, setValues] = useState<string[]>(() => sides.map(() => ""));
+  const [values, setValues] = useState<string[]>(() => sides.map((_, i) => typed(initial[i])));
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
 
@@ -340,16 +434,19 @@ function TimeEntry({
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     // A blank is meaningful here: it records somebody who did not finish.
-    const times = values.map((v) => (v.trim() === "" ? null : Number(v)));
+    const times = values.map((v) => (v.trim() === "" ? null : toNumber(v)));
     if (times.every((t) => t === null)) {
       setError("Enter a time for at least one competitor.");
       return;
     }
     if (times.some((t) => t !== null && (!Number.isFinite(t) || t < 0))) {
-      setError("Times must be positive numbers.");
+      setError("Times must be positive numbers, in one unit: 83.2 rather than 1:23.2.");
       return;
     }
-    onSubmit({ kind: "time", times });
+    const result: MatchResult = { kind: "time", times };
+    const problem = refuse(result);
+    if (problem) setError(problem);
+    else onSubmit(result);
   };
 
   return (
@@ -365,6 +462,7 @@ function TimeEntry({
                 setError(null);
                 setValues((v) => v.map((old, j) => (i === j ? e.target.value : old)));
               }}
+              onFocus={selectAll}
               inputMode="decimal"
               aria-label={`Time for ${name}`}
               placeholder="DNF"
