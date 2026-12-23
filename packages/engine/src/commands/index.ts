@@ -33,7 +33,7 @@ import { buildHistory } from "../pairing/history.js";
 import { computeRatings, ratingValues } from "../rating/index.js";
 import { outcomeOfMatch } from "../scoring/normalize.js";
 import { accelerationBonus } from "../standings/initial.js";
-import { computeStandings, groupStandings, stageStandings } from "../standings/index.js";
+import { computeStandings, groupStandings, stageStandings, type StandingRow } from "../standings/index.js";
 import { createRng, seedFromString } from "../util/rng.js";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -179,18 +179,21 @@ export function entrantsForStage(state: TournamentState, stageId: StageId): Entr
   return qualifiersFrom(state, previous.id);
 }
 
-/** The entrants a completed stage sends forward, in finishing order. */
+/** The entrants a completed stage sends forward, in finishing order. Whoever left gives their place to the next. */
 export function qualifiersFrom(state: TournamentState, stageId: StageId): EntrantId[] {
   const config = stageConfigOf(state, stageId);
   const runtime = state.stages.find((s) => s.id === stageId);
   if (!config || !runtime) return [];
 
   const ratings = ratingValues(computeRatings(state));
+  const active = new Set(activeEntrants(state).map((e) => e.id));
+  const stillIn = (rows: readonly StandingRow[]) =>
+    rows.map((r) => r.entrantId).filter((id) => active.has(id));
 
   if (config.kind === "groups" && runtime.groups.length > 0) {
     const rankings = runtime.groups.map((group) => ({
       groupId: group.id,
-      ordered: groupStandings(state, stageId, group.id, { ratings }).map((r) => r.entrantId),
+      ordered: stillIn(groupStandings(state, stageId, group.id, { ratings })),
     }));
     return selectQualifiers(rankings, {
       perGroup: config.qualification.perGroup,
@@ -199,7 +202,7 @@ export function qualifiersFrom(state: TournamentState, stageId: StageId): Entran
     });
   }
 
-  const ordered = stageStandings(state, stageId, { ratings }).map((r) => r.entrantId);
+  const ordered = stillIn(stageStandings(state, stageId, { ratings }));
   const limit = config.qualification.count;
   return limit && limit > 0 ? ordered.slice(0, limit) : ordered;
 }
@@ -359,6 +362,8 @@ function swissRoundEvents(
   const pairing = config.pairing ?? state.config.pairing;
   const meta = new Map(state.entrants.map((e) => [e.id, e.meta]));
   const { entrant } = state.config;
+  // Somebody can leave between two rounds, and come back.
+  const active = new Set(activeEntrants(state).map((e) => e.id));
 
   const build = (ids: readonly EntrantId[], groupId: string | null): Match[] => {
     const relevant = matchesOfStage(state, stageId).filter(
@@ -382,7 +387,7 @@ function swissRoundEvents(
     return buildSwissRound({
       stageId,
       roundIndex,
-      entrantIds: ids,
+      entrantIds: ids.filter((id) => active.has(id)),
       sidesPerMatch: state.config.match.sidesPerMatch,
       pairing,
       history: buildHistory(relevant),
@@ -396,6 +401,7 @@ function swissRoundEvents(
         entrant.kind === "drawn_team"
           ? {
               size: entrant.teamSize,
+              drawnAmong: ids,
               kept: entrant.redrawEachRound ? null : stageRng(state, stageId, `partners${groupId ?? ""}`),
             }
           : undefined,

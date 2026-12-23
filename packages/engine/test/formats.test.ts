@@ -441,6 +441,81 @@ describe("a result corrected after the next round was played", () => {
   });
 });
 
+describe("somebody who leaves halfway", () => {
+  const leave = (driver: Driver, id: string) =>
+    driver.apply([{ type: "entrant_status_changed", id, status: "withdrawn" }]);
+  const drawnIn = (driver: Driver, round: number) =>
+    driver.state.matches.filter((m) => m.roundIndex === round).flatMap((m) => m.sides.map((s) => s.entrantId));
+
+  it("is left out of the next swiss rounds, and back in once reinstated", () => {
+    const driver = new Driver({ stages: [{ kind: "swiss", id: "main", rounds: 3 }] }, names(6));
+    const playRound = () => {
+      for (const m of driver.playable()) driver.report(m.id, { kind: "points", scores: [13, 5] });
+    };
+    driver.start("main");
+    playRound();
+    leave(driver, "p03");
+    driver.advance("main");
+    // Five are left: two fixtures and one bye.
+    expect(drawnIn(driver, 1).filter(Boolean).sort()).toEqual(["p01", "p02", "p04", "p05", "p06"]);
+    expect(stageStandings(driver.state, "main").find((r) => r.entrantId === "p03")?.record.played).toBe(1);
+
+    playRound();
+    driver.apply([{ type: "entrant_status_changed", id: "p03", status: "active" }]);
+    driver.advance("main");
+    expect(drawnIn(driver, 2).sort()).toEqual(names(6));
+  });
+
+  it("does not make the partners who stay change", () => {
+    const driver = new Driver(
+      {
+        entrant: { kind: "drawn_team", teamSize: 2, redrawEachRound: false },
+        stages: [{ kind: "swiss", id: "main", rounds: 2 }],
+      },
+      names(12),
+    );
+    const pairs = (round: number) =>
+      fixturesOf(driver.state)
+        .filter((m) => m.roundIndex === round && m.status !== "bye")
+        .flatMap((m) => teamsOf(driver.state, m).map((team) => team.slice().sort().join("&")));
+    driver.start("main");
+    const drawn = pairs(0);
+    for (const m of fixturesOf(driver.state)) driver.apply(recordResult(driver.state, m.id, { kind: "points", scores: [13, 5] }));
+    leave(driver, "p03");
+    driver.advance("main");
+    expect(drawnIn(driver, 1)).not.toContain("p03");
+    expect(pairs(1)).toHaveLength(4);
+    for (const pair of pairs(1)) expect(drawn).toContain(pair);
+  });
+
+  it("gives the place in the next stage to the one after", () => {
+    const next = { kind: "single_elimination", id: "finals" } as const;
+    const driver = new Driver(
+      { stages: [{ kind: "round_robin", id: "main", qualification: { count: 2 } }, next] },
+      names(4),
+    );
+    driver.start("main");
+    driver.playStage("main", bySeed);
+    leave(driver, "p01");
+    driver.start("finals");
+    expect(driver.matchesOf("finals").flatMap((m) => m.sides.map((s) => s.entrantId)).sort()).toEqual(["p02", "p03"]);
+
+    const pools = new Driver(
+      { stages: [{ kind: "groups", id: "main", groupCount: 2, inner: { kind: "round_robin", id: "inner" }, qualification: { perGroup: 1 } }, next] },
+      names(6),
+    );
+    pools.start("main");
+    pools.playStage("main", bySeed);
+    const [group] = pools.state.stages[0]!.groups.filter((g) => g.entrantIds.includes("p01"));
+    leave(pools, "p01");
+    pools.start("finals");
+    const through = pools.matchesOf("finals").flatMap((m) => m.sides.map((s) => s.entrantId));
+    expect(through).toHaveLength(2);
+    expect(through).not.toContain("p01");
+    expect(through).toContain(group!.entrantIds.slice().sort()[1]);
+  });
+});
+
 describe("partners redrawn each round", () => {
   const config = (redrawEachRound: boolean): TournamentConfigInput => ({
     entrant: { kind: "drawn_team", teamSize: 2, redrawEachRound },

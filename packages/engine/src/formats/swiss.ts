@@ -39,6 +39,8 @@ export interface SwissRoundOptions {
   /** People who enter alone and play in teams made up for the event. */
   teams?: {
     size: number;
+    /** Everybody who started, whoever has left since: the partners who are kept are drawn among them. */
+    drawnAmong: readonly EntrantId[];
     /** Drawn once and kept, from this stream: the same every round. Null to draw again. */
     kept: Rng | null;
   };
@@ -81,7 +83,12 @@ export function buildSwissRound(options: SwissRoundOptions): SwissRound {
   const { teams } = options;
   // Too few people for two teams still get to play, one against one.
   if (teams && options.sidesPerMatch === 2 && options.entrantIds.length >= 2 * teams.size) {
-    const kept = teams.kept && chunkIntoGroups(shuffle(options.entrantIds, teams.kept), teams.size);
+    // Without one of them, a team that was kept sits out.
+    const kept =
+      teams.kept &&
+      chunkIntoGroups(shuffle(teams.drawnAmong, teams.kept), teams.size).filter((team) =>
+        team.every((id) => options.entrantIds.includes(id)),
+      );
     const { fixtures, byes } = pairTeams(request, teams.size, kept);
     return {
       matches: [
