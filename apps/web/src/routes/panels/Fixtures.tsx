@@ -37,7 +37,9 @@ export function FixturesPanel({ store }: { store: Store }) {
         <Empty title="No fixtures yet">
           {state.stages.length > 0
             ? "Fixtures appear here as they are made."
-            : "Add your entrants, then start the tournament to draw the first round."}
+            : state.entrants.some((e) => e.status === "active")
+              ? "Start the tournament to draw the first round."
+              : "Add your entrants, then start the tournament to draw the first round."}
         </Empty>
       </div>
     );

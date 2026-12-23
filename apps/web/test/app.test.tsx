@@ -101,6 +101,19 @@ describe("creating a tournament", () => {
 });
 
 describe("running a tournament", () => {
+  it("asks for entrants before the first fixture only while there are none", () => {
+    seedTournament(["Marie", "Luc"]);
+    goTo("#/t/demo");
+    const { unmount } = render(<App />);
+    expect(screen.getByText("Start the tournament to draw the first round.")).toBeInTheDocument();
+    expect(screen.queryByText(/add your entrants/i)).not.toBeInTheDocument();
+    unmount();
+
+    seedTournament([]);
+    render(<App />);
+    expect(screen.getByText(/add your entrants, then start/i)).toBeInTheDocument();
+  });
+
   it("draws the bracket and then asks for scores", async () => {
     const user = userEvent.setup();
     seedTournament(["Marie", "Luc", "Ana", "Paul"]);
