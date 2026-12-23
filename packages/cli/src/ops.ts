@@ -39,7 +39,6 @@ import {
   startStage,
   teamsOf,
   toIcs,
-  undoLast,
   urlSizeVerdict,
   type Audience,
   type DomainEvent,
@@ -71,8 +70,10 @@ function now(): number {
 }
 
 function apply(log: EventLog, actor: string, events: readonly DomainEvent[]): EventLog {
+  // One time for the whole command, later than any other: it is what undo takes back.
+  const at = log.reduce((latest, e) => Math.max(latest, e.at + 1), now());
   let out = log;
-  for (const event of events) out = appendEvent(out, actor, event, now());
+  for (const event of events) out = appendEvent(out, actor, event, at);
   return out;
 }
 
@@ -638,8 +639,17 @@ export function restoreMatch(
   };
 }
 
+/** What this actor's last command did. */
+function undoneBy(log: EventLog, actor: string): Set<EventLog[number]> {
+  const mine = log.filter((e) => e.actor === actor && e.event.type !== "tournament_created");
+  const last = mine[mine.length - 1];
+  return new Set(mine.filter((e) => e.at === last?.at));
+}
+
 export function undo(log: EventLog, actor: string): Outcome<{ removed: boolean }> {
-  const after = undoLast(log, actor);
+  // A corrected result takes later scores with it, and partners share theirs.
+  const last = undoneBy(log, actor);
+  const after = log.filter((e) => !last.has(e));
   return { log: after, result: { removed: after.length !== log.length } };
 }
 

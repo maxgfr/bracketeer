@@ -133,6 +133,18 @@ describe("running one through", () => {
     expect(ops.undo(log, "test").log.length).toBe(before);
   });
 
+  it("undoes a correction together with the scores it cleared", () => {
+    let log = started();
+    for (let i = 0; i < 3; i += 1) {
+      const next = ops.listMatches(log, { only: "ready" })[0]!;
+      log = ops.report(log, { match: next.id, score: "13-7", actor: "test" }).log;
+    }
+    const before = ops.listMatches(log);
+    const corrected = ops.report(log, { match: before[0]!.id, score: "7-13", actor: "test" }).log;
+    expect(ops.listMatches(corrected, { only: "complete" })).toHaveLength(2);
+    expect(ops.listMatches(ops.undo(corrected, "test").log)).toEqual(before);
+  });
+
   it("keeps a withdrawn entrant's played matches in the record", () => {
     const log = ops.setEntrantStatus(started(), {
       entrant: "Marie",
