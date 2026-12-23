@@ -4,69 +4,119 @@
  * A tournament is often run in a sports hall with no usable signal, so the app
  * has to survive losing the network mid-event. It is hand-written rather than
  * generated because the requirement is small and a build-time asset manifest
- * would be one more thing to keep in step.
+ * would be one more thing to keep in step: the page itself names the files it
+ * needs, so the list is read from there.
  *
- * Strategy: serve from the network when it is there and remember what came back;
- * fall back to the cache when it is not. That way a reload never serves stale
- * code while online, and never fails while offline.
+ * Strategy: a page and its files are kept together or not at all. The newest
+ * page is used once every file it names has arrived; until then, or when the
+ * network takes too long, the last complete one is.
  */
 
-const CACHE = "bracketeer-v1";
+const CACHE = "bracketeer-v2";
 
 // maxgfr.github.io serves many apps from one origin, and Cache Storage belongs
 // to the origin: this worker only ever touches caches named after this app.
 const OURS = "bracketeer-";
 
+/** How long a page may take before the kept one is shown instead. */
+const PATIENCE = 3000;
+
+const SCOPE = self.registration.scope;
+const PAGE = new URL("index.html", SCOPE).href;
+
+/** Files the build names after their content: the same address never changes. */
+const isAsset = (url) => url.startsWith(`${SCOPE}assets/`);
+
+/** Keep a page with every file it names. Throws, and keeps nothing of it, when one is missing. */
+async function keep(response) {
+  const cache = await caches.open(CACHE);
+  const html = await response.clone().text();
+  const files = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)]
+    .map((match) => new URL(match[1], SCOPE).href)
+    .filter((url) => url.startsWith(SCOPE));
+
+  await Promise.all(
+    files.map(async (url) => {
+      if (isAsset(url) && (await cache.match(url))) return;
+      const file = await fetch(url);
+      if (!file.ok) throw new Error(`${url}: ${file.status}`);
+      await cache.put(url, file);
+    }),
+  );
+
+  const before = await cache.match(PAGE);
+  const changed = before ? (await before.text()) !== html : true;
+  await cache.put(PAGE, response);
+  if (changed) await drop(cache, files);
+}
+
+/** What earlier versions left behind. Only once this one is complete. */
+async function drop(cache, files) {
+  for (const request of await cache.keys()) {
+    if (isAsset(request.url) && !files.includes(request.url)) await cache.delete(request);
+  }
+  for (const key of await caches.keys()) {
+    if (key.startsWith(OURS) && key !== CACHE) await caches.delete(key);
+  }
+}
+
 self.addEventListener("install", (event) => {
   // Take over immediately rather than waiting for every tab to close, so a
   // reload mid-tournament picks up the fix rather than the bug.
   self.skipWaiting();
+  // The first visit is what makes the second one work offline.
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(["./", "./index.html"]).catch(() => undefined)),
+    fetch(SCOPE, { cache: "no-cache" })
+      .then((response) => (response.ok ? keep(response) : undefined))
+      .catch(() => undefined),
   );
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((key) => key.startsWith(OURS) && key !== CACHE).map((key) => caches.delete(key))),
-      )
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(self.clients.claim());
 });
 
+async function page(event) {
+  const cache = await caches.open(CACHE);
+  const kept = await cache.match(PAGE);
+
+  const fresh = fetch(event.request).then(async (response) => {
+    if (response.status >= 500 && kept) throw new Error(String(response.status));
+    if (!response.ok) return response;
+    const stored = keep(response.clone());
+    // With nothing to fall back on, the page does not wait for its own files.
+    if (kept) await stored;
+    else event.waitUntil(stored.catch(() => undefined));
+    return response;
+  });
+  event.waitUntil(fresh.catch(() => undefined));
+
+  if (!kept) return fresh;
+  const patience = new Promise((resolve) => setTimeout(() => resolve(kept.clone()), PATIENCE));
+  return Promise.race([fresh.catch(() => kept.clone()), patience]);
+}
+
+async function file(event) {
+  const { request } = event;
+  const cache = await caches.open(CACHE);
+  if (isAsset(request.url)) {
+    const kept = await cache.match(request.url);
+    if (kept) return kept;
+  }
+  try {
+    const response = await fetch(request);
+    if (response.ok) event.waitUntil(cache.put(request.url, response.clone()));
+    return response;
+  } catch {
+    return (await cache.match(request.url)) ?? Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
-  const request = event.request;
+  const { request } = event;
 
-  // Only GETs are cacheable, and only our own origin is ours to cache.
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  // Only GETs are cacheable, and only this app's own path is ours to cache.
+  if (request.method !== "GET" || !request.url.startsWith(SCOPE)) return;
 
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          // A full quota only costs the offline copy.
-          void caches
-            .open(CACHE)
-            .then((cache) => cache.put(request, copy))
-            .catch(() => undefined);
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cache = await caches.open(CACHE);
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        // A navigation to a route we have never visited still has to land on the
-        // shell, because routing happens in the browser.
-        if (request.mode === "navigate") {
-          const shell = await cache.match("./index.html");
-          if (shell) return shell;
-        }
-        return Response.error();
-      }),
-  );
+  event.respondWith(request.mode === "navigate" ? page(event) : file(event));
 });
