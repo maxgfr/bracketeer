@@ -2,6 +2,16 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.3.3](https://github.com/maxgfr/bracketeer/compare/v0.3.2...v0.3.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **engine:** keep removed private fields out of watch links, and undone numbers unused ([babcaa2](https://github.com/maxgfr/bracketeer/commit/babcaa2329847664c421cde1559f3d201330eba9))
+* **web:** keep every score, link and file, and make the ladder playable ([a85afb9](https://github.com/maxgfr/bracketeer/commit/a85afb975fa03721aae098e6eba71070bace5a09))
+* **web:** keep the new tournament page within a phone when a name is long ([cf20415](https://github.com/maxgfr/bracketeer/commit/cf204150f69058e78d6ed0a39c8ec2d423822c93))
+* **web:** open offline after one visit, and never mix two versions ([47abd13](https://github.com/maxgfr/bracketeer/commit/47abd13591a844bb182ea4b9fd5636c6fec4e112))
+
 ## [0.3.2](https://github.com/maxgfr/bracketeer/compare/v0.3.1...v0.3.2) (2026-12-02)
 
 
