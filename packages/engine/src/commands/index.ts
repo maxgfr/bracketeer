@@ -18,6 +18,7 @@ import type {
   TournamentState,
 } from "../domain/entities.js";
 import { activeEntrants, matchesOfStage } from "../domain/entities.js";
+import { stateAfter } from "../events/reducer.js";
 import type { DomainEvent } from "../events/types.js";
 import {
   buildDoubleElimination,
@@ -70,6 +71,69 @@ export function addEntrant(entrant: Partial<Entrant> & { id: EntrantId; name: st
 
 export function reportResult(matchId: string, result: MatchResult): DomainEvent {
   return { type: "result_reported", matchId, result };
+}
+
+/**
+ * Record a result, correct one, or take one away with `null`.
+ *
+ * Correcting a semi-final can send somebody else to the final. If the final was
+ * already played, its score belongs to the people who played it, so it is cleared
+ * rather than handed to whoever takes their place — and so is every score that
+ * depended on it. These are events like any other: the same on every device, and
+ * undone together with the correction.
+ */
+export function recordResult(
+  state: TournamentState,
+  matchId: string,
+  result: MatchResult | null,
+): DomainEvent[] {
+  const events: DomainEvent[] = [result ? reportResult(matchId, result) : { type: "result_cleared", matchId }];
+  const before = new Map(state.matches.map((m) => [m.id, m]));
+  const sameSides = (a: Match | undefined, b: Match | undefined) =>
+    a?.sides.every((side, i) => side.entrantId === b?.sides[i]?.entrantId) ?? false;
+
+  let after = stateAfter(state, events);
+  for (;;) {
+    const stale = after.matches.filter(
+      (m) => m.id !== matchId && m.result !== null && !sameSides(before.get(m.id), m),
+    );
+    if (stale.length === 0) break;
+    const cleared = stale.map((m): DomainEvent => ({ type: "result_cleared", matchId: m.id }));
+    events.push(...cleared);
+    after = stateAfter(after, cleared);
+  }
+
+  return [...events, ...resetEvents(state, after, before.get(matchId)?.stageId)];
+}
+
+/**
+ * The deciding match of a double elimination is added with its two players named,
+ * not wired to the grand final, so a correction has to be carried to it.
+ */
+function resetEvents(before: TournamentState, after: TournamentState, stageId: StageId | undefined): DomainEvent[] {
+  if (!stageId) return [];
+  const reset = matchesOfStage(after, stageId).find((m) => m.id.endsWith("grand_final.r1.m0"));
+  if (!reset) return [];
+
+  const wanted = (state: TournamentState): (EntrantId | null)[] | null => {
+    const final = matchesOfStage(state, stageId).find((m) => m.id.endsWith("grand_final.r0.m0"));
+    if (!final || final.status !== "complete") return null;
+    if (outcomeOfMatch(final, state.config.score)?.winner !== 1) return null;
+    return [final.sides[1]?.entrantId ?? null, final.sides[0]?.entrantId ?? null];
+  };
+  const was = wanted(before);
+  const now = wanted(after);
+  if (was?.join() === now?.join()) return [];
+
+  const matchId = reset.id;
+  const events: DomainEvent[] = reset.result ? [{ type: "result_cleared", matchId }] : [];
+  if (now) {
+    if (reset.status === "void") events.push({ type: "match_restored", matchId });
+    events.push({ type: "match_sides_overridden", matchId, entrantIds: now });
+  } else if (reset.status !== "void") {
+    events.push({ type: "match_voided", matchId, reason: "The grand final was corrected." });
+  }
+  return events;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

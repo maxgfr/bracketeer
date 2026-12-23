@@ -247,6 +247,32 @@ describe("results on the sheet", () => {
   });
 });
 
+describe("a semi-final corrected after the final", () => {
+  it("does not leave the final's score to somebody who did not play it", async () => {
+    const user = userEvent.setup();
+    open(build(points, four));
+    for (let i = 0; i < 3; i += 1) await record(user, "13", "4");
+    expect(await screen.findByText(/3 played/i)).toBeInTheDocument();
+
+    // The last one listed is the first that was played.
+    const edits = screen.getAllByRole("button", { name: "Edit" });
+    await user.click(edits[edits.length - 1]!);
+    expect(screen.getByText(/later fixtures have been played/i)).toBeInTheDocument();
+    const [a, b] = [...document.querySelectorAll<HTMLInputElement>("form input")];
+    await user.clear(a!);
+    await user.type(a!, "2");
+    await user.clear(b!);
+    await user.type(b!, "13");
+    await user.click(screen.getByRole("button", { name: "Record" }));
+    expect(await screen.findByText(/2 played/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 awaiting a score/i)).toBeInTheDocument();
+
+    // One press, so one Undo brings the final back too.
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText(/3 played/i)).toBeInTheDocument();
+  });
+});
+
 describe("the calendar, west of Greenwich", () => {
   const zone = process.env.TZ;
   afterEach(() => {

@@ -44,7 +44,7 @@ function matchOrder(a: Match, b: Match): number {
   return a.order - b.order;
 }
 
-function applyEvent(state: TournamentState, envelope: EventEnvelope): TournamentState {
+function applyEvent(state: TournamentState, envelope: Pick<EventEnvelope, "actor" | "event">): TournamentState {
   const event: DomainEvent = envelope.event;
 
   switch (event.type) {
@@ -303,4 +303,9 @@ export function replay(log: EventLog): TournamentState {
   let state = emptyState();
   for (const envelope of ordered) state = applyEvent(state, envelope);
   return propagate(state);
+}
+
+/** The state these events would lead to, for a command that has to look one step ahead. */
+export function stateAfter(state: TournamentState, events: readonly DomainEvent[]): TournamentState {
+  return propagate(events.reduce((next, event) => applyEvent(next, { actor: state.id, event }), state));
 }

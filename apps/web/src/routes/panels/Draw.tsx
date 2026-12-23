@@ -6,7 +6,7 @@
  * fixtures.
  */
 
-import type { BracketSlot, Match } from "@bracketeer/engine";
+import { recordResult, type BracketSlot, type Match } from "@bracketeer/engine";
 import { useEffect, useRef, useState } from "react";
 import { Bracket } from "../../components/Bracket.js";
 import { ScoreEntry } from "../../components/ScoreEntry.js";
@@ -82,7 +82,7 @@ export function DrawPanel({ store }: { store: Store }) {
             state={state}
             match={editing}
             onSubmit={(result) => {
-              dispatch({ type: "result_reported", matchId: editing.id, result });
+              dispatch(recordResult(state, editing.id, result));
               setEditing(null);
             }}
             onCancel={() => setEditing(null)}

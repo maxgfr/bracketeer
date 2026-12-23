@@ -7,7 +7,7 @@
  * attention with the fixture somebody is standing next to.
  */
 
-import type { Match } from "@bracketeer/engine";
+import { recordResult, type Match } from "@bracketeer/engine";
 import { useState } from "react";
 import { ScoreEntry } from "../../components/ScoreEntry.js";
 import { Button, Empty, Figure, Label, Marker, Section } from "../../components/Sheet.js";
@@ -58,7 +58,7 @@ export function FixturesPanel({ store }: { store: Store }) {
       state={state}
       match={match}
       onSubmit={(result) => {
-        dispatch({ type: "result_reported", matchId: match.id, result });
+        dispatch(recordResult(state, match.id, result));
         setEditing(null);
         setJustRecorded(match.id);
       }}

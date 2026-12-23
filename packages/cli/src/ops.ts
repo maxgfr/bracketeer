@@ -30,6 +30,7 @@ import {
   findConflicts,
   groupStandings,
   ratingValues,
+  recordResult,
   replay,
   scheduleEvents,
   stageStandings,
@@ -582,7 +583,7 @@ export function report(
   const match = resolveMatch(state, input.match);
   const result = parseScore(state.config.score, input.score);
 
-  const after = apply(log, input.actor, [{ type: "result_reported", matchId: match.id, result }]);
+  const after = apply(log, input.actor, recordResult(state, match.id, result));
   const updated = replay(after);
   return { log: after, result: viewOf(updated, findMatch(updated, match.id)!) };
 }
@@ -594,7 +595,7 @@ export function clearResult(
   const state = replay(log);
   const match = resolveMatch(state, input.match);
   return {
-    log: apply(log, input.actor, [{ type: "result_cleared", matchId: match.id }]),
+    log: apply(log, input.actor, recordResult(state, match.id, null)),
     result: { match: match.id },
   };
 }

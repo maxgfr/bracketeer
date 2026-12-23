@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isStageComplete, qualifiersFrom } from "../src/commands/index.js";
+import { isStageComplete, qualifiersFrom, recordResult } from "../src/commands/index.js";
+import type { MatchResult } from "../src/domain/entities.js";
 import { stageStandings } from "../src/standings/index.js";
 import { bySeed, Driver, names, strongerWins } from "./tournament.js";
 
@@ -379,5 +380,61 @@ describe("determinism", () => {
     };
 
     expect(build()).toEqual(build());
+  });
+});
+
+describe("a result corrected after the next round was played", () => {
+  const win: MatchResult = { kind: "points", scores: [13, 5] };
+  const lose: MatchResult = { kind: "points", scores: [5, 13] };
+
+  it("does not give the finalist who takes over the score of the one before", () => {
+    const driver = new Driver({ stages: [{ kind: "single_elimination", id: "main", consolation: "third_place" }] }, names(8));
+    driver.start("main");
+    driver.playStage("main", bySeed);
+    const at = (id: string) => driver.state.matches.find((m) => m.id === id)!;
+
+    // The semi-final went the other way. The final and the third place were played by others.
+    const before = driver.log;
+    driver.apply(recordResult(driver.state, "main.main.r1.m0", lose));
+    expect(at("main.main.r2.m0").sides.map((s) => s.entrantId)).toEqual(["p04", "p02"]);
+    expect(at("main.main.r2.m0")).toMatchObject({ result: null, status: "ready" });
+    expect(at("main.third_place.r0.m0")).toMatchObject({ result: null, status: "ready" });
+    expect(at("main.main.r1.m1").status).toBe("complete");
+
+    // A first round reaches further: everything that depended on it.
+    driver.log = before;
+    driver.apply(recordResult(driver.state, "main.main.r0.m0", lose));
+    expect(driver.playable().map((m) => m.id)).toEqual(["main.main.r1.m0"]);
+    expect(at("main.main.r2.m0").result).toBeNull();
+  });
+
+  it("leaves everything else alone when the same person goes through", () => {
+    const driver = new Driver({ stages: [{ kind: "single_elimination", id: "main" }] }, names(4));
+    driver.start("main");
+    driver.playStage("main", bySeed);
+    const events = recordResult(driver.state, "main.main.r0.m0", { kind: "points", scores: [13, 12] });
+    expect(events.map((e) => e.type)).toEqual(["result_reported"]);
+  });
+
+  it("carries on to the deciding match of a double elimination", () => {
+    const driver = new Driver({ stages: [{ kind: "double_elimination", id: "main" }] }, names(4));
+    driver.start("main");
+    driver.playStage("main", bySeed);
+    const [final, reset] = ["main.grand_final.r0.m0", "main.grand_final.r1.m0"] as const;
+    const at = (id: string) => driver.state.matches.find((m) => m.id === id);
+    driver.apply(recordResult(driver.state, final, lose));
+    driver.advance("main");
+    driver.apply(recordResult(driver.state, reset, win));
+    expect(isStageComplete(driver.state, "main")).toBe(true);
+
+    // The unbeaten one had won after all: there was nothing left to decide.
+    driver.apply(recordResult(driver.state, final, win));
+    expect(at(reset)).toMatchObject({ status: "void", result: null });
+    expect(isStageComplete(driver.state, "main")).toBe(true);
+
+    // And back again.
+    driver.apply(recordResult(driver.state, final, lose));
+    expect(at(reset)).toMatchObject({ status: "ready", result: null });
+    expect(at(reset)?.sides.map((s) => s.entrantId)).toEqual(at(final)?.sides.map((s) => s.entrantId).reverse());
   });
 });

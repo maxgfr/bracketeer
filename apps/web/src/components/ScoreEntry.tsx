@@ -29,7 +29,31 @@ interface Props {
   autoFocus?: boolean;
 }
 
-export function ScoreEntry({ state, match, onSubmit, onCancel, autoFocus = true }: Props) {
+export function ScoreEntry(props: Props) {
+  const { state, match } = props;
+  // Said before the correction, because it can take scores away further on.
+  const playedSince =
+    match.result !== null &&
+    state.matches.some(
+      (m) =>
+        m.result !== null &&
+        m.sides.some((s) => s.source !== null && s.source.from !== "qualifier" && s.source.matchId === match.id),
+    );
+
+  return (
+    <div className="space-y-3">
+      {playedSince ? (
+        <p className="text-ink-2 text-sm">
+          Later fixtures have been played since. If this sends somebody else through, their scores
+          are cleared. Undo brings them back.
+        </p>
+      ) : null}
+      <EntryForm {...props} />
+    </div>
+  );
+}
+
+function EntryForm({ state, match, onSubmit, onCancel, autoFocus = true }: Props) {
   const score = state.config.score;
   const sides = match.sides.map((side) => entrantName(state, side.entrantId));
 
