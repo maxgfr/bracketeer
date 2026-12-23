@@ -158,7 +158,7 @@ describe("calendar export", () => {
 
   it("keeps two tournaments apart in one calendar", () => {
     // A calendar replaces an event whose UID it already holds.
-    const uids = (seed: number) => {
+    const uids = (seed: number): string[] => {
       const state = scheduled(4).state;
       return toIcs({ ...state, seed }).match(/UID:[^\r]+/g) ?? [];
     };

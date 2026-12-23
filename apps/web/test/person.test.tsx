@@ -71,6 +71,8 @@ describe("another tournament opened in the same tab", () => {
 
     act(() => {
       window.location.hash = "#/t/second";
+      // A browser says this for a new hash, and happy-dom does not.
+      window.dispatchEvent(new PopStateEvent("popstate"));
     });
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Second"));
 

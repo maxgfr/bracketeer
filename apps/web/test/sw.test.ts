@@ -4,10 +4,11 @@
  */
 
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const SCOPE = "https://maxgfr.github.io/bracketeer/";
-const code = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+const code = readFileSync(join(import.meta.dirname, "../public/sw.js"), "utf8");
 
 type Handler = (event: unknown) => void;
 

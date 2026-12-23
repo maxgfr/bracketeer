@@ -391,7 +391,6 @@ export async function saveLog(
 export function forgetTournament(id: string): void {
   unsaved.delete(id);
   if (db) {
-    const { channel } = db;
     db.logs.delete(id);
     db.index = db.index.filter((t) => t.id !== id);
     void transact(async (logs, meta) => {
@@ -399,7 +398,7 @@ export function forgetTournament(id: string): void {
       meta.delete(`${UNDONE_PREFIX}${id}`);
       await changeIndex(meta, (all) => all.filter((t) => t.id !== id));
     }).then((ok) => {
-      if (ok) channel?.postMessage(id);
+      if (ok) db?.channel?.postMessage(id);
     });
     return;
   }
