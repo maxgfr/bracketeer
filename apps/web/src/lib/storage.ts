@@ -92,11 +92,20 @@ export function onStored(listener: (id: string) => void): () => void {
 
 const contentOf = (e: EventEnvelope) => JSON.stringify([e.actor, e.lamport, e.at, e.event]);
 
+/** The part of an event that a watch copy has too. */
+const publicOf = (e: EventEnvelope) =>
+  JSON.stringify([e.actor, e.lamport, e.at, e.event], (key, value: unknown) =>
+    key === "meta" || key === "entrantFields" ? undefined : value,
+  );
+
 /**
  * What two tabs know together.
  *
  * Tabs share one actor, so both can give the same number to different events. A
  * plain merge would keep one and drop the other: ours takes the next free number.
+ *
+ * A tab opened from a watch link holds the same events with the private fields
+ * left out. That is not another version of them: the copy that has more stays.
  */
 export function combineTabs(stored: EventLog, mine: EventLog, without: ReadonlySet<string>): EventLog {
   const byId = new Map(stored.filter((e) => !without.has(e.id)).map((e) => [e.id, e]));
@@ -106,8 +115,11 @@ export function combineTabs(stored: EventLog, mine: EventLog, without: ReadonlyS
   for (const envelope of mine) {
     if (without.has(envelope.id)) continue;
     const there = byId.get(envelope.id);
-    if (!there || envelope.actor !== self) byId.set(envelope.id, envelope);
-    else if (!known.has(contentOf(envelope))) clashes.push(envelope);
+    if (!there) byId.set(envelope.id, envelope);
+    else if (known.has(contentOf(envelope))) continue;
+    else if (publicOf(there) === publicOf(envelope)) {
+      if (contentOf(envelope).length > contentOf(there).length) byId.set(envelope.id, envelope);
+    } else if (envelope.actor === self) clashes.push(envelope);
   }
   let seq = highestSeq([...byId.values()], self, without);
   for (const envelope of clashes) {
@@ -128,7 +140,13 @@ export function highestSeq(log: EventLog, actor: string, without: ReadonlySet<st
 }
 
 export function sameEvents(a: EventLog, b: EventLog): boolean {
-  return a.length === b.length && a.every((e, i) => e.id === b[i]?.id);
+  return (
+    a.length === b.length &&
+    a.every((e, i) => {
+      const other = b[i];
+      return other !== undefined && (e === other || (e.id === other.id && contentOf(e) === contentOf(other)));
+    })
+  );
 }
 
 function request<T>(req: IDBRequest<T>): Promise<T> {

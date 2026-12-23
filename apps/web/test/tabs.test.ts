@@ -10,6 +10,7 @@ import {
   addEntrant,
   appendEvent,
   createTournament,
+  logFor,
   replay,
   type DomainEvent,
   type EventLog,
@@ -68,6 +69,28 @@ describe("two tabs", () => {
 
     const later = await tab(factory);
     expect(later.listTournaments().map((t) => t.name).sort()).toEqual(["From one tab", "From the other"]);
+  });
+
+  it("does not lose the private fields to a tab that came from a watch link", async () => {
+    const phone = JSON.stringify("0612345678");
+    const config = { entrantFields: [{ key: "phone", label: "Phone" }] };
+    let full = appendEvent([], "organiser", createTournament({ name: "Club Open", config, seed: 1, createdAt: "2026-01-01T00:00:00.000Z" }), AT);
+    full = appendEvent(full, "organiser", addEntrant({ id: "marie", name: "Marie", meta: { phone: "0612345678" } }), AT + 1);
+    const seen = logFor(full, replay(full).config, "watch");
+    expect(JSON.stringify(seen)).not.toContain(phone);
+
+    const factory = new IDBFactory();
+    const watching = await tab(factory);
+    await watching.saveLog("t", seen, { ...about, watching: true });
+    const helping = await tab(factory);
+    await helping.saveLog("t", full, about);
+    // The first tab is still open, and writes what it knows.
+    await watching.saveLog("t", seen, { ...about, watching: true });
+
+    const later = await tab(factory);
+    expect(replay(later.loadLog("t") ?? []).entrants[0]?.meta.phone).toBe("0612345678");
+    // And it takes in what it did not have.
+    expect(watching.sameEvents(watching.combineTabs(full, seen, new Set()), seen)).toBe(false);
   });
 
   it("forgets one tournament without taking the other tab's off the list", async () => {
