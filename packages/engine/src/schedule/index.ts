@@ -100,7 +100,11 @@ export function planSchedule(
   let cursor = start;
 
   const unplaced = new Set([...byRound.values()].flat().map((match) => match.id));
+  // The deciding match has its players named, so nothing in it says what it follows.
+  const follows = (match: Match) =>
+    match.id.endsWith("grand_final.r1.m0") ? match.id.replace(/r1\.m0$/, "r0.m0") : "";
   const waits = (match: Match) =>
+    unplaced.has(follows(match)) ||
     match.sides.some(
       ({ source }) => source !== null && source.from !== "qualifier" && unplaced.has(source.matchId),
     );

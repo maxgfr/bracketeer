@@ -160,6 +160,29 @@ describe("conflicts", () => {
   });
 });
 
+describe("the deciding match of a double elimination", () => {
+  it("comes after the grand final that made it necessary", () => {
+    const driver = new Driver(
+      {
+        schedule: { ...schedule, concurrentMatches: 2 },
+        stages: [{ kind: "double_elimination", id: "d", grandFinalReset: true }],
+      },
+      names(16),
+    );
+    driver.start("d");
+    // The one who came up through the lower bracket wins the grand final.
+    driver.playStage("d", bySeed);
+    const final = driver.matchesOf("d", "grand_final")[0]!;
+    driver.report(final.id, { kind: "points", scores: [5, 13] });
+    expect(driver.advance("d")).toBe(true);
+
+    const plan = planSchedule(driver.state.matches, driver.state.config.schedule);
+    const at = (id: string) => plan.find((slot) => slot.matchId === id)?.startsAt ?? "";
+    const [first, second] = driver.matchesOf("d", "grand_final").map((m) => at(m.id));
+    expect(second! > first!).toBe(true);
+  });
+});
+
 describe("calendar export", () => {
   it("produces a valid-looking iCalendar feed", () => {
     const ics = toIcs(scheduled(4).state);
