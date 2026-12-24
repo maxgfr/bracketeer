@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.3](https://github.com/maxgfr/bracketeer/compare/v0.4.2...v0.4.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **engine:** finish a swiss stage that everybody has left ([ca50116](https://github.com/maxgfr/bracketeer/commit/ca501166b234215e4ecd1a4e9f028a6149d0ee6c))
+
 ## [0.4.2](https://github.com/maxgfr/bracketeer/compare/v0.4.1...v0.4.2) (2026-12-23)
 
 
