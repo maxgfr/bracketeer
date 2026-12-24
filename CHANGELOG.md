@@ -2,6 +2,24 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.5](https://github.com/maxgfr/bracketeer/compare/v0.4.4...v0.4.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** do not store two changes that contradict each other ([a42e88b](https://github.com/maxgfr/bracketeer/commit/a42e88b75a7e0688420638aa655c04747f3dc497))
+* **cli:** count the ratings in the table, as the app does ([74d9d58](https://github.com/maxgfr/bracketeer/commit/74d9d5894268b5225f983e475b1761655db07bb3))
+* **cli:** do not take the tournament named after --json for its value ([9e75a07](https://github.com/maxgfr/bracketeer/commit/9e75a0799b02e6f1824abcb3b8659724031d3723))
+* **cli:** keep both entrants when their names give the same id ([4c1ca6f](https://github.com/maxgfr/bracketeer/commit/4c1ca6fc27992295c639eacbdfff9f7dbabe4ff7))
+* **cli:** keep every score when commands run at the same moment ([cd207c4](https://github.com/maxgfr/bracketeer/commit/cd207c4f7faabcccd89ce386289463c11d3e523b))
+* **cli:** let a result reported after an undo replace the one already shared ([44e0359](https://github.com/maxgfr/bracketeer/commit/44e03597d963c64ac1c29420cc21aa0afa4ec8a0))
+* **cli:** refuse a score that does not fit the fixture ([60369d8](https://github.com/maxgfr/bracketeer/commit/60369d89b31c94a6d81a1a1ac4b4c3a4d17bc90f))
+* **cli:** show the table of the stage or group asked for ([31d2a40](https://github.com/maxgfr/bracketeer/commit/31d2a40c983c0e2970219814dbbc7f3d599b8052))
+* **engine:** keep the private fields an edit from a watch link leaves out ([5dd478b](https://github.com/maxgfr/bracketeer/commit/5dd478b25c1a3efbbbea771913abd0016255509f))
+* **engine:** keep what a field held while it was private out of a watch link ([f30b342](https://github.com/maxgfr/bracketeer/commit/f30b3422ad56ccfc32f0d0395bd735c1ecfafc7c))
+* **engine:** schedule the deciding match after the grand final ([20d8ba2](https://github.com/maxgfr/bracketeer/commit/20d8ba2a03666ae559557fe158e79f5861a729db))
+* **engine:** top up a knockout with the best runners-up, whatever their group ([5e90666](https://github.com/maxgfr/bracketeer/commit/5e90666d9a1baaabdb3dd7eee2ce27b6c310421c))
+
 ## [0.4.4](https://github.com/maxgfr/bracketeer/compare/v0.4.3...v0.4.4) (2026-12-24)
 
 
