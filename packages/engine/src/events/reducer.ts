@@ -74,7 +74,11 @@ function applyEvent(state: TournamentState, envelope: Pick<EventEnvelope, "actor
       return {
         ...state,
         entrants: state.entrants.map((e) =>
-          e.id === event.id ? { ...e, ...event.patch, id: e.id } : e,
+          e.id === event.id
+            ? // An edit that comes back in a watch link has its private fields left
+              // out, and leaving one out is not emptying it.
+              { ...e, ...event.patch, meta: { ...e.meta, ...event.patch.meta }, id: e.id }
+            : e,
         ),
       };
 

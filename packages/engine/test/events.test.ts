@@ -85,6 +85,17 @@ describe("replay", () => {
     expect(state.entrants[1]?.status).toBe("withdrawn");
   });
 
+  it("keeps the fields an edit does not mention", () => {
+    // An edit made elsewhere can arrive with its private fields left out.
+    const log = logOf("alice", [
+      created,
+      { type: "entrant_added", entrant: entrant("a", { meta: { club: "North", phone: "0612345678" } }) },
+      { type: "entrant_updated", id: "a", patch: { meta: { club: "South" } } },
+      { type: "entrant_updated", id: "a", patch: { name: "Ana" } },
+    ]);
+    expect(replay(log).entrants[0]?.meta).toEqual({ club: "South", phone: "0612345678" });
+  });
+
   it("ignores an edit to an entrant another peer removed", () => {
     const log = logOf("alice", [
       created,
