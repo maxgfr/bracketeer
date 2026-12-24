@@ -157,6 +157,14 @@ describe("running one through", () => {
   });
 });
 
+describe("entrants entered together", () => {
+  it("are all kept when two names lose the same accent", () => {
+    const { log, result } = ops.addEntrants(ops.create({ shape: "knockout", seed: 7, actor: "test" }).log, { names: ["José", "Jose", "JOSE"], actor: "test" });
+    expect(result.added).toHaveLength(3);
+    expect(ops.listEntrants(log).map((e) => e.name)).toEqual(["José", "Jose", "JOSE"]);
+  });
+});
+
 describe("choosing a starting point", () => {
   it("resolves a shape by id", () => {
     expect(ops.resolveStart({ shape: "all-play-all" }).config).toBeTruthy();

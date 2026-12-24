@@ -202,12 +202,16 @@ export function addEntrants(
   log: EventLog,
   input: { names: readonly string[]; actor: string },
 ): Outcome<{ added: string[] }> {
-  const existing = replay(log).entrants.length;
+  const { entrants } = replay(log);
+  const existing = entrants.length;
   const clean = input.names.map((n) => n.trim()).filter(Boolean);
 
-  const events = clean.map((name, i) =>
-    addEntrant({ id: entrantIdFor(name, log, i), name, seed: existing + i + 1 }),
-  );
+  const taken = new Set(entrants.map((e) => e.id));
+  const events = clean.map((name, i) => {
+    const id = entrantIdFor(name, taken, i);
+    taken.add(id);
+    return addEntrant({ id, name, seed: existing + i + 1 });
+  });
 
   return { log: apply(log, input.actor, events), result: { added: clean } };
 }
@@ -216,7 +220,7 @@ export function addEntrants(
  * A readable id derived from the name, since a person typing into a chat will
  * refer to "marie", not to a random string. Collisions get a numeric suffix.
  */
-function entrantIdFor(name: string, log: EventLog, offset: number): string {
+function entrantIdFor(name: string, taken: ReadonlySet<string>, offset: number): string {
   const base =
     name
       .toLowerCase()
@@ -225,7 +229,6 @@ function entrantIdFor(name: string, log: EventLog, offset: number): string {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") || `e${offset}`;
 
-  const taken = new Set(replay(log).entrants.map((e) => e.id));
   if (!taken.has(base)) return base;
 
   for (let i = 2; ; i += 1) {
