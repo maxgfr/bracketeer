@@ -35,8 +35,12 @@ function totalCapacity(venues: readonly Venue[]): number {
 
 /** How many fixtures can run at once. */
 function concurrency(config: ScheduleConfig): number {
-  if (config.concurrentMatches && config.concurrentMatches > 0) return config.concurrentMatches;
   const capacity = totalCapacity(config.venues);
+  if (config.concurrentMatches && config.concurrentMatches > 0) {
+    // An explicit cap can restrict the available seats, but cannot add courts.
+    // With no venues configured, fixtures can still run concurrently without court assignments.
+    return capacity > 0 ? Math.min(config.concurrentMatches, capacity) : config.concurrentMatches;
+  }
   return capacity > 0 ? capacity : 1;
 }
 

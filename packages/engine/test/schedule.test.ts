@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { encodeLog } from "../src/codec/index.js";
+import type { ScheduleConfig } from "../src/domain/config.js";
 import { findConflicts, planSchedule, scheduleEvents, toIcs } from "../src/schedule/index.js";
 import { bySeed, Driver, names } from "./tournament.js";
 
@@ -16,11 +17,11 @@ const schedule = {
   timezone: "UTC",
 };
 
-function scheduled(entrants = 8) {
+function scheduled(entrants = 8, options: Partial<ScheduleConfig> = {}) {
   const driver = new Driver(
     {
       score: { kind: "points", target: 13 },
-      schedule,
+      schedule: { ...schedule, ...options },
       stages: [{ kind: "single_elimination", id: "main" }],
     },
     names(entrants),
@@ -39,6 +40,26 @@ describe("planning a schedule", () => {
     // Four fixtures over two pistes: two waves.
     expect(times.size).toBe(2);
     expect(new Set(firstRound.map((m) => m.venueId))).toEqual(new Set(["p1", "p2"]));
+  });
+
+  it("respects venue capacity even when the concurrency cap is higher", () => {
+    const driver = scheduled(8, { concurrentMatches: 4 });
+    const firstRound = driver.state.matches.filter((m) => m.roundIndex === 0);
+    expect(new Set(firstRound.map((m) => m.scheduledAt)).size).toBe(2);
+    expect(findConflicts(driver.state)).toEqual([]);
+  });
+
+  it("honours a concurrency cap below venue capacity", () => {
+    const driver = scheduled(8, { concurrentMatches: 1 });
+    const firstRound = driver.state.matches.filter((m) => m.roundIndex === 0);
+    expect(new Set(firstRound.map((m) => m.scheduledAt)).size).toBe(4);
+  });
+
+  it("allows explicit concurrency when no venues are configured", () => {
+    const driver = scheduled(8, { concurrentMatches: 4, venues: [] });
+    const firstRound = driver.state.matches.filter((m) => m.roundIndex === 0);
+    expect(new Set(firstRound.map((m) => m.scheduledAt)).size).toBe(1);
+    expect(firstRound.every((m) => m.venueId === null)).toBe(true);
   });
 
   it("starts a round only after the one before it has finished", () => {
