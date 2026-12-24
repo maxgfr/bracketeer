@@ -13,11 +13,12 @@
  * the symptom is a binary that dies on startup for everybody who installed it.
  */
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,6 +81,21 @@ describe("the bracketeer command", () => {
     expect(link.audience).toBe("watch");
     expect(link.url).toContain("#/t/bin?d=");
     expect(link.url).not.toContain("&k=");
+  });
+
+  it("keeps every score when several are reported at the same moment", async () => {
+    // An agent runs commands in parallel, and each of them said it had worked.
+    run("new", "--shape", "knockout", "--entrants", "A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P", "--as", "busy");
+    run("start", "busy");
+    const ready = JSON.parse(run("matches", "busy", "--ready", "--json")) as { id: string }[];
+    await Promise.all(
+      ready.map(({ id }) =>
+        promisify(execFile)(process.execPath, [CLI, "report", "busy", id, "--score", "13-7"], {
+          env: { ...process.env, BRACKETEER_HOME: home },
+        }),
+      ),
+    );
+    expect((JSON.parse(run("status", "busy", "--json")) as { played: number }).played).toBe(8);
   });
 
   it("takes the tournament named after a flag that has no value", () => {

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendEvent, createTournament, replay, type EventLog } from "@bracketeer/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { list, load, pathFor, randomId, randomSeed, save, storeDir } from "../src/store.js";
+import { change, list, load, pathFor, randomId, randomSeed, save, storeDir } from "../src/store.js";
 
 let home: string;
 const original = process.env.BRACKETEER_HOME;
@@ -94,6 +94,27 @@ describe("saving and loading", () => {
   it("refuses a file that is not a tournament rather than returning nonsense", () => {
     writeFileSync(pathFor("junk"), "{ not a tournament }");
     expect(() => load("junk")).toThrow();
+  });
+});
+
+describe("changing one in place", () => {
+  it("saves what came out, and leaves the file alone when nothing changed", () => {
+    save("cup", log());
+    change("cup", (before) => ({ log: appendEvent(before, "test", { type: "tournament_renamed", name: "New" }, 1) }));
+    expect(replay(load("cup")).name).toBe("New");
+
+    utimesSync(pathFor("cup"), new Date(1_000), new Date(1_000));
+    change("cup", (before) => ({ log: before }));
+    expect(list()[0]?.updatedAt).toBe(new Date(1_000).toISOString());
+    expect(existsSync(`${pathFor("cup")}.lock`)).toBe(false);
+  });
+
+  it("does not wait for a command that died", () => {
+    save("cup", log());
+    writeFileSync(`${pathFor("cup")}.lock`, "");
+    utimesSync(`${pathFor("cup")}.lock`, new Date(1_000), new Date(1_000));
+    change("cup", (before) => ({ log: appendEvent(before, "test", { type: "tournament_renamed", name: "New" }, 1) }));
+    expect(replay(load("cup")).name).toBe("New");
   });
 });
 

@@ -12,10 +12,10 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { readShape } from "@bracketeer/engine";
+import { readShape, type EventLog } from "@bracketeer/engine";
 import { z } from "zod";
 import * as ops from "./ops.js";
-import { list, load, randomId, randomSeed, save } from "./store.js";
+import { change, list, load, randomId, randomSeed, save } from "./store.js";
 import { VERSION } from "./version.js";
 
 const ACTOR = process.env.BRACKETEER_ACTOR ?? "mcp";
@@ -67,13 +67,11 @@ function writes(
   name: string,
   description: string,
   inputSchema: z.ZodRawShape,
-  run: (args: ToolArgs) => ops.Outcome<unknown>,
+  run: (args: ToolArgs, log: EventLog) => ops.Outcome<unknown>,
 ) {
   server.registerTool(name, { description, inputSchema }, ((args: ToolArgs) => {
     try {
-      const outcome = run(args);
-      save(String(args.tournament), outcome.log);
-      return reply(outcome.result);
+      return reply(change(String(args.tournament), (log) => run(args, log)).result);
     } catch (cause) {
       return fail(cause);
     }
@@ -147,7 +145,7 @@ writes(
   "add_entrants",
   "Add entrants. They join at the end of the seeding, and only enter a stage that has not started.",
   { tournament, names: z.array(z.string()) },
-  (args) => ops.addEntrants(load(args.tournament), { names: args.names, actor: ACTOR }),
+  (args, log) => ops.addEntrants(log, { names: args.names, actor: ACTOR }),
 );
 
 reads("list_entrants", "Everyone in the tournament, with their seed and status.", { tournament }, (args) =>
@@ -167,8 +165,8 @@ writes(
       .optional()
       .describe('Custom field values, e.g. {"club": "North"}. Keys must be defined in entrantFields.'),
   },
-  (args) =>
-    ops.updateEntrant(load(args.tournament), {
+  (args, log) =>
+    ops.updateEntrant(log, {
       entrant: args.entrant,
       name: args.name,
       seed: args.seed,
@@ -181,8 +179,8 @@ writes(
   "withdraw_entrant",
   "Take someone out of future draws while keeping the matches they already played.",
   { tournament, entrant: z.string().describe("An entrant id or name.") },
-  (args) =>
-    ops.setEntrantStatus(load(args.tournament), {
+  (args, log) =>
+    ops.setEntrantStatus(log, {
       entrant: args.entrant,
       status: "withdrawn",
       actor: ACTOR,
@@ -202,14 +200,14 @@ writes(
   "start_stage",
   "Start a stage: make the draw and create its first fixtures. Without a stage id, starts the next one that has not begun.",
   { tournament, stage: z.string().optional() },
-  (args) => ops.start(load(args.tournament), { stage: args.stage, actor: ACTOR }),
+  (args, log) => ops.start(log, { stage: args.stage, actor: ACTOR }),
 );
 
 writes(
   "advance",
   "Pair the next round, or open the next stage. Reports moved:false while results are still outstanding — that is a normal state, not a failure.",
   { tournament, stage: z.string().optional() },
-  (args) => ops.advance(load(args.tournament), { stage: args.stage, actor: ACTOR }),
+  (args, log) => ops.advance(log, { stage: args.stage, actor: ACTOR }),
 );
 
 reads(
@@ -235,15 +233,14 @@ writes(
     match: z.string().describe('A match id, or a fixture like "Marie v Luc".'),
     score: z.string(),
   },
-  (args) =>
-    ops.report(load(args.tournament), { match: args.match, score: args.score, actor: ACTOR }),
+  (args, log) => ops.report(log, { match: args.match, score: args.score, actor: ACTOR }),
 );
 
 writes(
   "clear_result",
   "Undo a reported result. Everything downstream — standings, ratings, later fixtures — is re-derived.",
   { tournament, match: z.string() },
-  (args) => ops.clearResult(load(args.tournament), { match: args.match, actor: ACTOR }),
+  (args, log) => ops.clearResult(log, { match: args.match, actor: ACTOR }),
 );
 
 /* ── Reading it ───────────────────────────────────────────────────────────── */

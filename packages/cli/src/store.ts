@@ -8,7 +8,7 @@
  * something more convenient.
  */
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fromJsonFile, toJsonFile, type EventLog } from "@bracketeer/engine";
@@ -42,6 +42,47 @@ export function save(idOrPath: string, log: EventLog): string {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, toJsonFile(log, new Date().toISOString()));
   return file;
+}
+
+/** A command takes milliseconds, so a lock this old was left by one that died. */
+const LOCK_IS_STALE_MS = 5_000;
+
+/**
+ * Read, change and write a tournament with nobody else in between.
+ *
+ * Commands can run at the same moment, and the last one to write would silently
+ * drop what the others had just recorded.
+ */
+export function change<T extends { log: EventLog }>(idOrPath: string, run: (log: EventLog) => T): T {
+  const lock = `${pathFor(idOrPath)}.lock`;
+  const held = takeLock(lock);
+  try {
+    const before = load(idOrPath);
+    const outcome = run(before);
+    if (outcome.log !== before) save(idOrPath, outcome.log);
+    return outcome;
+  } finally {
+    if (held) rmSync(lock, { force: true });
+  }
+}
+
+/** False where no lock can be made, which must not stop anybody from recording a score. */
+function takeLock(lock: string): boolean {
+  for (;;) {
+    try {
+      closeSync(openSync(lock, "wx"));
+      return true;
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") return false;
+    }
+    try {
+      if (Date.now() - statSync(lock).mtimeMs > LOCK_IS_STALE_MS) rmSync(lock, { force: true });
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "ENOENT") return false;
+      continue; // It has just been released.
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
 }
 
 export interface StoredSummary {

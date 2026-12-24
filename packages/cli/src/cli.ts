@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fromJsonFile, readShape, type Audience, type TournamentConfigInput } from "@bracketeer/engine";
 import * as ops from "./ops.js";
-import { list, load, pathFor, randomId, randomSeed, save } from "./store.js";
+import { change, list, load, pathFor, randomId, randomSeed, save } from "./store.js";
 import { VERSION } from "./version.js";
 
 interface Args {
@@ -246,8 +246,7 @@ function run(args: Args): void {
     case "add": {
       const id = targetId(args);
       const names = args.positional.slice(idWasPositional(args) ? 1 : 0);
-      const outcome = ops.addEntrants(load(id), { names, actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.addEntrants(log, { names, actor }));
       emit(args, outcome.result, () => `Added ${outcome.result.added.length}.`);
       return;
     }
@@ -265,12 +264,11 @@ function run(args: Args): void {
       const id = targetId(args);
       const who = args.positional[idWasPositional(args) ? 1 : 0];
       if (!who) throw new Error("Which entrant?");
-      const outcome = ops.setEntrantStatus(load(id), {
+      const outcome = change(id, (log) => ops.setEntrantStatus(log, {
         entrant: who,
         status: args.command === "withdraw" ? "withdrawn" : "active",
         actor,
-      });
-      save(id, outcome.log);
+      }));
       emit(args, outcome.result, () => `${outcome.result.id} is ${outcome.result.status}.`);
       return;
     }
@@ -294,14 +292,13 @@ function run(args: Args): void {
       }
 
       const seed = str(args, "seed");
-      const outcome = ops.updateEntrant(load(id), {
+      const outcome = change(id, (log) => ops.updateEntrant(log, {
         entrant: who,
         name: str(args, "name"),
         seed: seed === undefined ? undefined : seed === "none" ? null : Number(seed),
         meta: Object.keys(meta).length > 0 ? meta : undefined,
         actor,
-      });
-      save(id, outcome.log);
+      }));
       emit(args, outcome.result, () => `Updated ${outcome.result.id}.`);
       return;
     }
@@ -310,8 +307,7 @@ function run(args: Args): void {
       const id = targetId(args);
       const who = args.positional[idWasPositional(args) ? 1 : 0];
       if (!who) throw new Error("Which entrant?");
-      const outcome = ops.removeEntrant(load(id), { entrant: who, actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.removeEntrant(log, { entrant: who, actor }));
       emit(args, outcome.result, () => `Removed ${outcome.result.id}.`);
       return;
     }
@@ -333,8 +329,7 @@ function run(args: Args): void {
 
     case "start": {
       const id = targetId(args);
-      const outcome = ops.start(load(id), { stage: str(args, "stage"), actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.start(log, { stage: str(args, "stage"), actor }));
       emit(
         args,
         outcome.result,
@@ -345,8 +340,7 @@ function run(args: Args): void {
 
     case "advance": {
       const id = targetId(args);
-      const outcome = ops.advance(load(id), { stage: str(args, "stage"), actor });
-      if (outcome.result.moved) save(id, outcome.log);
+      const outcome = change(id, (log) => ops.advance(log, { stage: str(args, "stage"), actor }));
       emit(args, outcome.result, () => outcome.result.note);
       return;
     }
@@ -378,8 +372,7 @@ function run(args: Args): void {
       if (!match) throw new Error("Which fixture? Use a match id, or \"Marie v Luc\".");
       if (!score) throw new Error('Give a score, e.g. --score "13-7".');
 
-      const outcome = ops.report(load(id), { match, score, actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.report(log, { match, score, actor }));
       emit(
         args,
         outcome.result,
@@ -393,8 +386,7 @@ function run(args: Args): void {
       const id = targetId(args);
       const match = args.positional[idWasPositional(args) ? 1 : 0];
       if (!match) throw new Error("Which fixture?");
-      const outcome = ops.clearResult(load(id), { match, actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.clearResult(log, { match, actor }));
       emit(args, outcome.result, () => `Cleared ${outcome.result.match}.`);
       return;
     }
@@ -403,12 +395,11 @@ function run(args: Args): void {
       const id = targetId(args);
       const match = args.positional[idWasPositional(args) ? 1 : 0];
       if (!match) throw new Error("Which fixture?");
-      const outcome = ops.voidMatch(load(id), {
+      const outcome = change(id, (log) => ops.voidMatch(log, {
         match,
         reason: str(args, "reason") ?? "voided",
         actor,
-      });
-      save(id, outcome.log);
+      }));
       emit(args, outcome.result, () => `Voided ${outcome.result.match}.`);
       return;
     }
@@ -417,16 +408,14 @@ function run(args: Args): void {
       const id = targetId(args);
       const match = args.positional[idWasPositional(args) ? 1 : 0];
       if (!match) throw new Error("Which fixture?");
-      const outcome = ops.restoreMatch(load(id), { match, actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.restoreMatch(log, { match, actor }));
       emit(args, outcome.result, () => `Restored ${outcome.result.match}.`);
       return;
     }
 
     case "undo": {
       const id = targetId(args);
-      const outcome = ops.undo(load(id), actor);
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.undo(log, actor));
       emit(args, outcome.result, () =>
         outcome.result.removed ? "Undid the last change." : "Nothing of yours to undo.",
       );
@@ -455,8 +444,7 @@ function run(args: Args): void {
 
     case "schedule": {
       const id = targetId(args);
-      const outcome = ops.planTimes(load(id), { startsAt: str(args, "starts-at"), actor });
-      save(id, outcome.log);
+      const outcome = change(id, (log) => ops.planTimes(log, { startsAt: str(args, "starts-at"), actor }));
       emit(args, outcome.result, () => `Scheduled ${outcome.result.scheduled} fixtures.`);
       return;
     }
