@@ -183,9 +183,13 @@ export function Field({
  * on its own ground. It has to be unmistakably editable at a glance — half the
  * screens here mix values you can change with values you cannot, and an input
  * that looks like text is an input nobody finds.
+ *
+ * Its height, width and text size are defaults: `:where` gives them no weight,
+ * so `w-20` beside them wins. As plain utilities, `w-full` did, and a score
+ * field pushed the player's name off the row.
  */
 export const inputClass =
-  "border-rule bg-field text-ink placeholder:text-ink-3 min-h-10 w-full rounded-[2px] border px-2.5 py-1.5 text-sm transition-colors hover:border-ink-3 focus:border-ink-2 disabled:cursor-not-allowed disabled:opacity-50";
+  "border-rule bg-field text-ink placeholder:text-ink-3 [:where(&)]:min-h-10 [:where(&)]:w-full rounded-[2px] border px-2.5 py-1.5 [:where(&)]:text-sm transition-colors hover:border-ink-3 focus:border-ink-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Narrower, for a value sitting inline in a row rather than in a form. */
 export const inlineInputClass =
