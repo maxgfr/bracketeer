@@ -6,7 +6,7 @@
  * in it rather than by an id nobody has seen.
  */
 
-import { mergeLogs, parseConfig, replay, type EventLog } from "@bracketeer/engine";
+import { computeRatings, mergeLogs, overallStandings, parseConfig, ratingValues, replay, type EventLog } from "@bracketeer/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as ops from "../src/ops.js";
 
@@ -220,6 +220,20 @@ describe("the table of a tournament with several stages", () => {
     expect(ops.standings(log, { stage: "final-stage" }).every((r) => r.played === 0)).toBe(true);
     // Without either, it is everything played so far.
     expect(ops.standings(log).every((r) => r.played > 0)).toBe(true);
+  });
+});
+
+describe("a table that starts from the ratings", () => {
+  it("counts the head start, as the app does", () => {
+    let { log } = ops.create({ sport: "chess-open", entrants: ["A", "B", "C", "D", "E", "F", "G", "H"], seed: 1, actor: "test" });
+    log = ops.start(log, { actor: "test" }).log;
+    for (const match of ops.listMatches(log, { only: "ready" })) {
+      log = ops.report(log, { match: match.id, score: "1", actor: "test" }).log;
+    }
+    const state = replay(log);
+    const shown = overallStandings(state, { ratings: ratingValues(computeRatings(state)) });
+    expect(shown.some((row) => row.record.startingPoints > 0)).toBe(true);
+    expect(ops.standings(log).map((r) => r.points)).toEqual(shown.map((r) => r.record.competitionPoints));
   });
 });
 

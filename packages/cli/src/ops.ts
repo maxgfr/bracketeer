@@ -704,10 +704,12 @@ export function standings(
 ): StandingView[] {
   const state = replay(log);
 
+  // Some tables start or break ties on them, and the app reads them too.
+  const ratings = ratingValues(computeRatings(state));
   let rows: StandingRow[];
   const asked = input.stage ?? input.group;
   if (input.overall || (!asked && state.stages.length > 1)) {
-    rows = overallStandings(state);
+    rows = overallStandings(state, { ratings });
   } else {
     const { group } = input;
     const stage =
@@ -715,7 +717,7 @@ export function standings(
       (group && state.stages.find((s) => s.groups.some((g) => g.id === group))?.id) ??
       currentStageId(state);
     if (!stage) return [];
-    rows = group ? groupStandings(state, stage, group) : stageStandings(state, stage);
+    rows = group ? groupStandings(state, stage, group, { ratings }) : stageStandings(state, stage, { ratings });
   }
 
   return rows.map((row) => ({
