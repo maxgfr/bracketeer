@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendEvent, createTournament, replay, type EventLog } from "@bracketeer/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { change, list, load, pathFor, randomId, randomSeed, save, storeDir } from "../src/store.js";
+import { change, list, load, pathFor, randomId, randomSeed, save, saveNew, storeDir } from "../src/store.js";
 
 let home: string;
 const original = process.env.BRACKETEER_HOME;
@@ -62,6 +62,20 @@ describe("saving and loading", () => {
   it("round-trips a log through the file", () => {
     save("t1", log("Club night"));
     expect(replay(load("t1")).name).toBe("Club night");
+  });
+
+  it("replaces a tournament that exists only when told to", () => {
+    expect(saveNew("t1", log("First"), false)).toBe(pathFor("t1"));
+    expect(() => saveNew("t1", log("Second"), false)).toThrow("--force");
+    expect(replay(load("t1")).name).toBe("First");
+    saveNew("t1", log("Second"), true);
+    expect(replay(load("t1")).name).toBe("Second");
+  });
+
+  it("does not take another failure for a tournament that exists", () => {
+    writeFileSync(join(home, "file"), "");
+    // mkdir says EEXIST too, for a parent that is a plain file.
+    expect(() => saveNew(join(home, "file", "t1.json"), log(), false)).toThrow(/mkdir/);
   });
 
   it("writes the format the web app imports, not something of its own", () => {

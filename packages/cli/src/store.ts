@@ -8,7 +8,7 @@
  * something more convenient.
  */
 
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fromJsonFile, toJsonFile, type EventLog } from "@bracketeer/engine";
@@ -49,7 +49,8 @@ export function saveNew(idOrPath: string, log: EventLog, replace: boolean): stri
   try {
     return save(idOrPath, log, replace ? "w" : "wx");
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+    // The same code when the folder it goes in is a plain file.
+    if ((cause as NodeJS.ErrnoException).code !== "EEXIST" || !existsSync(pathFor(idOrPath))) throw cause;
     throw new Error(`There is a tournament at ${pathFor(idOrPath)} already. Pass --force to replace it.`);
   }
 }
