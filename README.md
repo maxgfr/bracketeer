@@ -1,10 +1,12 @@
 # Bracketeer
 
-**A sport-agnostic tournament engine — brackets, Swiss pairings, leagues and Elo.**
+**Run a tournament for any sport or game in your browser: add the players, type the scores, and the brackets, leagues and rankings follow.**
 
 [![npm](https://img.shields.io/npm/v/bracketeer-cli?color=cb3837&label=bracketeer-cli)](https://www.npmjs.com/package/bracketeer-cli)
 [![CI](https://github.com/maxgfr/bracketeer/actions/workflows/ci.yml/badge.svg)](https://github.com/maxgfr/bracketeer/actions/workflows/ci.yml)
 [![licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
+[![Demo: a ping-pong cup for eight players: names typed in, the bracket drawn, scores entered until the final, then a link to share](docs/demo.webp)](https://bracketeer.maxgfr.fr/)
 
 The same engine, three ways to reach it:
 
