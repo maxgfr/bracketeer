@@ -11,7 +11,9 @@ import {
   appendEvent,
   createTournament,
   logFor,
+  parseConfig,
   replay,
+  startStage,
   type DomainEvent,
   type EventLog,
 } from "@bracketeer/engine";
@@ -57,6 +59,31 @@ describe("two tabs", () => {
     const later = await tab(factory);
     const names = replay(later.loadLog("t") ?? []).entrants.map((e) => e.name);
     expect(names.sort()).toEqual(["Luc", "Marie"]);
+  });
+
+  it("never store together what cannot be worked out together", async () => {
+    const factory = new IDBFactory();
+    const a = await tab(factory);
+    const me = a.actorId();
+    let base = start(me);
+    for (const id of ["Ana", "Ben", "Cleo", "Dan"]) base = appendEvent(base, me, enter(id), AT);
+    for (const event of startStage(replay(base), "main")) base = appendEvent(base, me, event, AT);
+    await a.saveLog("t", base, about);
+    const b = await tab(factory);
+
+    // Each change is fine alone: other rules in one tab, a score by the old ones in the other.
+    const rules = parseConfig({ score: { kind: "sets" } });
+    await a.saveLog("t", appendEvent(base, me, { type: "config_replaced", config: rules }, AT + 1), about);
+    const match = replay(base).matches.find((m) => m.status === "ready")!.id;
+    const scored = appendEvent(base, me, { type: "result_reported", matchId: match, result: { kind: "points", scores: [13, 4] } }, AT + 2);
+    await b.saveLog("t", scored, about);
+
+    const later = await tab(factory);
+    const state = replay(later.loadLog("t") ?? []);
+    expect(state.config.score.kind).toBe("sets");
+    expect(state.matches.every((m) => m.result === null)).toBe(true);
+    // And the tab whose change was left out has what is stored.
+    expect(b.sameEvents(b.loadLog("t") ?? [], later.loadLog("t") ?? [])).toBe(true);
   });
 
   it("both keep the tournament they created", async () => {

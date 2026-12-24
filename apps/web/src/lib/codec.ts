@@ -119,6 +119,16 @@ export function readResults(state: TournamentState): void {
   for (const match of state.matches) outcomeOfMatch(match, state.config.score);
 }
 
+/** Rules can contradict what was already recorded, and then there is no state to show. */
+export function canReplay(log: EventLog): boolean {
+  try {
+    readResults(replay(log));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether a log from outside — a link, a file, another device — can be used.
  *

@@ -207,7 +207,10 @@ export function useTournament(
       onStored((changed) => {
         if (changed !== id) return;
         const next = combineTabs(loadLog(id) ?? [], current.current, undoneIn(id));
-        if (!sameEvents(next, current.current)) change(next);
+        if (sameEvents(next, current.current) || change(next)) return;
+        // The two contradict each other. What is stored was there first, and the
+        // change made here is not in it.
+        if (change(loadLog(id) ?? [])) setRefused(true);
       }),
     [id, change],
   );

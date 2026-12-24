@@ -8,6 +8,7 @@ import {
   addEntrant,
   appendEvent,
   createTournament,
+  parseConfig,
   replay,
   startStage,
   type DomainEvent,
@@ -207,6 +208,20 @@ describe("the rules, typed", () => {
     expect(screen.getByLabelText(/a result is recorded as/i)).toHaveValue("points");
     await user.click(screen.getByRole("link", { name: "Fixtures" }));
     expect(screen.getByText(/1 played/i)).toBeInTheDocument();
+  });
+
+  it("says so when it is a score that another tab's new rules contradict", async () => {
+    const user = userEvent.setup();
+    const log = build(points, four);
+    open(log);
+    await screen.findAllByRole("button", { name: /enter the score/i });
+    const rules = parseConfig({ score: { kind: "sets" } });
+    store("demo", appendEvent(log, "test", { type: "config_replaced", config: rules }, AT + 99));
+    await record(user, "13", "4");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/was not applied/i);
+    expect(screen.queryByText(/1 played/i)).toBeNull();
+    expect(replay(stored()).config.score.kind).toBe("sets");
   });
 
   it("applies the raw text without putting back what was changed above it", async () => {

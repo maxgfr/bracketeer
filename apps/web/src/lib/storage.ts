@@ -19,6 +19,7 @@
  */
 
 import { replay, sortLog, type EventEnvelope, type EventLog } from "@bracketeer/engine";
+import { canReplay } from "./codec.js";
 
 const INDEX_KEY = "bracketeer.index";
 const LOG_PREFIX = "bracketeer.log.";
@@ -147,6 +148,21 @@ export function sameEvents(a: EventLog, b: EventLog): boolean {
       return other !== undefined && (e === other || (e.id === other.id && contentOf(e) === contentOf(other)));
     })
   );
+}
+
+/**
+ * What to store when another tab wrote in the meantime.
+ *
+ * Two changes that are fine alone can contradict each other: new rules in one
+ * tab, a score by the old ones in the other. Kept together they would leave a
+ * tournament that no longer opens, so what was stored first stays as it is.
+ */
+function addToStored(before: EventLog, mine: EventLog, without: Set<string>, known: readonly string[]): EventLog {
+  const both = combineTabs(before, mine, without);
+  if (sameEvents(both, mine) || canReplay(both) || !canReplay(before)) return both;
+  without.clear();
+  for (const id of known) without.add(id);
+  return before;
 }
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
@@ -396,11 +412,11 @@ export async function saveLog(
         request(logs.get(id)),
         request(meta.get(`${UNDONE_PREFIX}${id}`)),
       ]);
-      const known = Array.isArray(ids) ? (ids as string[]).length : 0;
-      if (Array.isArray(ids)) for (const one of ids as string[]) without.add(one);
+      const known = Array.isArray(ids) ? (ids as string[]) : [];
+      for (const one of known) without.add(one);
       if (Array.isArray(before)) {
-        stored = combineTabs(before as EventLog, log, without);
-        changed = !sameEvents(before as EventLog, stored) || known !== without.size;
+        stored = addToStored(before as EventLog, log, without, known);
+        changed = !sameEvents(before as EventLog, stored) || known.length !== without.size;
       }
       logs.put(stored, id);
       if (without.size > 0) meta.put([...without], `${UNDONE_PREFIX}${id}`);
@@ -414,7 +430,8 @@ export async function saveLog(
     return true;
   }
   const before = readJson<EventLog | null>(`${LOG_PREFIX}${id}`, null);
-  const next = Array.isArray(before) ? combineTabs(before, log, without) : log;
+  const known = readJson<string[]>(`${UNDONE_PREFIX}${id}`, []);
+  const next = Array.isArray(before) ? addToStored(before, log, without, known) : log;
   const ok = writeJson(`${LOG_PREFIX}${id}`, next);
   if (!ok) {
     unsaved.set(id, log);
