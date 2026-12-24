@@ -23,6 +23,7 @@
 import { toBase64Url } from "../codec/index.js";
 import type { TournamentConfig } from "../domain/config.js";
 import type { EntrantId } from "../domain/entities.js";
+import { replay } from "../events/reducer.js";
 import type { EventLog } from "../events/types.js";
 
 /** Who a copy of the tournament is being made for. */
@@ -116,6 +117,41 @@ export function redactPrivate(log: EventLog, privateKeys: readonly string[]): Ev
 }
 
 /**
+ * Publishing a field publishes what it holds now. What it held while it was
+ * private is still in the older events, and nobody ticked anything for that.
+ */
+function redactFormerValues(log: EventLog, config: TournamentConfig): EventLog {
+  const published = new Set(config.entrantFields.filter((f) => !f.private).map((f) => f.key));
+  const wasPrivate = new Set<string>();
+  for (const { event } of log) {
+    if (event.type !== "tournament_created" && event.type !== "config_replaced") continue;
+    for (const field of event.config?.entrantFields ?? []) {
+      // Not saying so means private.
+      if (field.private !== false && published.has(field.key)) wasPrivate.add(field.key);
+    }
+  }
+  if (wasPrivate.size === 0) return log;
+
+  const now = new Map(replay(log).entrants.map((e) => [e.id, e.meta]));
+  const clean = (id: EntrantId, meta: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(meta).filter(([key, value]) => !wasPrivate.has(key) || now.get(id)?.[key] === value),
+    );
+
+  return log.map((envelope) => {
+    const { event } = envelope;
+    if (event.type === "entrant_added") {
+      const { entrant } = event;
+      return { ...envelope, event: { ...event, entrant: { ...entrant, meta: clean(entrant.id, entrant.meta) } } };
+    }
+    if (event.type === "entrant_updated" && event.patch.meta) {
+      return { ...envelope, event: { ...event, patch: { ...event.patch, meta: clean(event.id, event.patch.meta) } } };
+    }
+    return envelope;
+  });
+}
+
+/**
  * The log as this audience is allowed to see it.
  *
  * Every share path goes through here — the link, the embed, the file, the sync
@@ -124,7 +160,7 @@ export function redactPrivate(log: EventLog, privateKeys: readonly string[]): Ev
  */
 export function logFor(log: EventLog, config: TournamentConfig, audience: Audience): EventLog {
   if (audience === "run") return log;
-  return redactPrivate(log, privateKeysIn(log, config));
+  return redactPrivate(redactFormerValues(log, config), privateKeysIn(log, config));
 }
 
 /** True when anything would actually be removed, so the UI can say so honestly. */

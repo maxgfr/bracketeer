@@ -168,6 +168,32 @@ describe("a field that was removed from the tournament", () => {
   });
 });
 
+describe("a field that was private before it was published", () => {
+  it("publishes the value it has now, not the ones it had while it was private", () => {
+    // A private "Contact" held a phone number. It now holds a public address.
+    let out = log();
+    const add = (event: Parameters<typeof appendEvent>[2]) => {
+      out = appendEvent(out, "t", event, AT + out.length);
+    };
+    add({ type: "entrant_updated", id: "a", patch: { meta: { club: "North", phone: "ana@example.org" } } });
+    add({ type: "entrant_removed", id: "b" });
+    const published = {
+      ...parseConfig(config),
+      entrantFields: parseConfig(config).entrantFields.map((f) => (f.key === "phone" ? { ...f, private: false } : f)),
+    };
+    add({ type: "config_replaced", config: published });
+
+    const seen = logFor(out, replay(out).config, "watch");
+    const carried = JSON.stringify(seen);
+    expect(replay(seen).entrants.map((e) => e.meta)).toEqual([{ club: "North", phone: "ana@example.org" }]);
+    expect(carried).not.toContain("0612345678");
+    expect(carried).not.toContain("0799887766");
+    // What was public all along stays as it was.
+    expect(carried).toContain("South");
+    expect(JSON.stringify(logFor(out, replay(out).config, "run"))).toContain("0612345678");
+  });
+});
+
 describe("telling the organiser what will be removed", () => {
   const secret = privateFieldKeys(parseConfig(config));
 
