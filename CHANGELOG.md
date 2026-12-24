@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.4](https://github.com/maxgfr/bracketeer/compare/v0.4.3...v0.4.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* **engine:** respect venue capacity when planning schedules ([#19](https://github.com/maxgfr/bracketeer/issues/19)) ([fd99b03](https://github.com/maxgfr/bracketeer/commit/fd99b03d766fed96016acd28024117cf773d496f))
+
 ## [0.4.3](https://github.com/maxgfr/bracketeer/compare/v0.4.2...v0.4.3) (2026-12-24)
 
 
