@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fromJsonFile, readShape, type Audience, type TournamentConfigInput } from "@bracketeer/engine";
 import * as ops from "./ops.js";
-import { change, list, load, pathFor, randomId, randomSeed, save } from "./store.js";
+import { change, list, load, pathFor, randomId, randomSeed, save, saveNew } from "./store.js";
 import { VERSION } from "./version.js";
 
 interface Args {
@@ -23,7 +23,7 @@ interface Args {
 }
 
 /** Flags that are on or off, so what comes after one is not its value. */
-const SWITCHES = new Set(["json", "ready", "played", "overall"]);
+const SWITCHES = new Set(["json", "ready", "played", "overall", "force"]);
 
 function parseArgs(argv: readonly string[]): Args {
   const [command = "help", ...rest] = argv;
@@ -111,7 +111,7 @@ const HELP = `bracketeer ${VERSION} — run a tournament from the terminal
 
   Setting up
     new [--name <text>] [--shape <id> | --sport <id> | --config <file.json>]
-        [--entrants "A,B,C"] [--seed <n>]
+        [--entrants "A,B,C"] [--seed <n>] [--as <id> [--force]]
     entrants [--json]
     add "Name" ["Name" …]
     update <entrant> [--name <text>] [--seed <n>] [--set key=value …]
@@ -138,7 +138,8 @@ const HELP = `bracketeer ${VERSION} — run a tournament from the terminal
   Sharing
     link [--for watch|run]          watch by default: results, no private fields
     export [--for watch|run] [--out <file>]
-    import <file.json>
+    import <file.json> [--as <id> [--force]]
+                                    an id already in use is refused without --force
 
   Every command takes --json, and --file <path> or an id to pick a tournament.
   Without one, the most recently changed tournament is used.
@@ -228,7 +229,7 @@ function run(args: Args): void {
         actor,
       });
 
-      const file = save(id, outcome.log);
+      const file = saveNew(id, outcome.log, bool(args, "force"));
       emit(args, { id, file, ...outcome.result }, () =>
         [
           `${outcome.result.name}`,
@@ -499,7 +500,7 @@ function run(args: Args): void {
       if (!source) throw new Error("Which file?");
       const log = fromJsonFile(readFileSync(source, "utf8"));
       const id = str(args, "as") ?? randomId();
-      const file = save(id, log);
+      const file = saveNew(id, log, bool(args, "force"));
       emit(args, { id, file }, () => `${id}\n${file}`);
       return;
     }

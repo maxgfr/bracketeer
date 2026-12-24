@@ -37,11 +37,21 @@ export function load(idOrPath: string): EventLog {
   return fromJsonFile(text);
 }
 
-export function save(idOrPath: string, log: EventLog): string {
+export function save(idOrPath: string, log: EventLog, flag: "w" | "wx" = "w"): string {
   const file = pathFor(idOrPath);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, toJsonFile(log, new Date().toISOString()));
+  writeFileSync(file, toJsonFile(log, new Date().toISOString()), { flag });
   return file;
+}
+
+/** Write a tournament that must not exist yet, unless `replace` says it may. */
+export function saveNew(idOrPath: string, log: EventLog, replace: boolean): string {
+  try {
+    return save(idOrPath, log, replace ? "w" : "wx");
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+    throw new Error(`There is a tournament at ${pathFor(idOrPath)} already. Pass --force to replace it.`);
+  }
 }
 
 /** A command takes milliseconds, so a lock this old was left by one that died. */

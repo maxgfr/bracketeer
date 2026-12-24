@@ -107,6 +107,31 @@ describe("the bracketeer command", () => {
     expect(names("meant")).not.toContain("Marie");
   });
 
+  it("does not replace a tournament that exists, unless told to", () => {
+    const names = (id: string) => (JSON.parse(run("entrants", id, "--json")) as { name: string }[]).map((e) => e.name);
+    const refusal = (...args: string[]) => {
+      try {
+        run(...args);
+      } catch (cause) {
+        return (cause as { stderr: string }).stderr;
+      }
+      return "it did it";
+    };
+    run("new", "--shape", "knockout", "--entrants", "Marie,Luc", "--as", "kept");
+    const copy = join(home, "copy.bracketeer.json");
+    run("export", "kept", "--for", "run", "--out", copy);
+    run("add", "kept", "Zoe");
+
+    expect(refusal("new", "--shape", "knockout", "--entrants", "Ana,Paul", "--as", "kept")).toContain("--force");
+    expect(refusal("import", copy, "--as", "kept")).toContain("--force");
+    expect(names("kept")).toEqual(["Marie", "Luc", "Zoe"]);
+
+    run("import", "--force", copy, "--as", "kept");
+    expect(names("kept")).toEqual(["Marie", "Luc"]);
+    run("new", "--shape", "knockout", "--entrants", "Ana,Paul", "--as", "kept", "--force");
+    expect(names("kept")).toEqual(["Ana", "Paul"]);
+  });
+
   it("fails with a message rather than a stack trace", () => {
     expect(() => run("nonsense")).toThrow();
     try {
