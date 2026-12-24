@@ -572,6 +572,22 @@ export function parseScore(config: ScoreConfig, input: string): MatchResult {
   }
 }
 
+/** A score that leaves a side out, or names one that is not there, would be counted wrong. */
+function fits(result: MatchResult, sides: number): boolean {
+  switch (result.kind) {
+    case "points":
+      return result.scores.length === sides;
+    case "sets":
+      return result.sets.every((set) => set.length === sides);
+    case "outcome":
+      return result.winner === null || (Number.isInteger(result.winner) && result.winner >= 0 && result.winner < sides);
+    case "placement":
+      return result.places.flat().length === sides;
+    case "time":
+      return result.times.length === sides;
+  }
+}
+
 /**
  * Every non-numeric run is a separator, so "13-7", "13–7", "13:7" and "13 x 7"
  * all read the same. People type whichever one is on their keyboard, and an
@@ -596,6 +612,10 @@ export function report(
   const state = replay(log);
   const match = resolveMatch(state, input.match);
   const result = parseScore(state.config.score, input.score);
+  const sides = match.sides.length;
+  if (!fits(result, sides)) {
+    throw new Error(`This fixture has ${sides} sides, and "${input.score}" does not fit them.`);
+  }
 
   const after = apply(log, input.actor, recordResult(state, match.id, result));
   const updated = replay(after);

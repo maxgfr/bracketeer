@@ -182,6 +182,27 @@ describe("a result reported again after an undo", () => {
   });
 });
 
+describe("a score that does not fit the fixture", () => {
+  it("is refused rather than recorded", () => {
+    const log = started();
+    const match = ops.listMatches(log, { only: "ready" })[0]!.id;
+    for (const score of ["13", "13-7-2"]) {
+      expect(() => ops.report(log, { match, score, actor: "test" })).toThrow(/2 sides/);
+    }
+  });
+
+  it("is refused when it names a winner who was not there", () => {
+    const config = { score: { kind: "outcome" as const } };
+    let { log } = ops.create({ config, entrants: ["A", "B", "C", "D"], seed: 1, actor: "test" });
+    log = ops.start(log, { actor: "test" }).log;
+    const match = ops.listMatches(log, { only: "ready" })[0]!.id;
+    for (const score of ["0", "3", "1.5"]) {
+      expect(() => ops.report(log, { match, score, actor: "test" })).toThrow(/2 sides/);
+    }
+    expect(() => ops.report(log, { match, score: "2", actor: "test" })).not.toThrow();
+  });
+});
+
 describe("choosing a starting point", () => {
   it("resolves a shape by id", () => {
     expect(ops.resolveStart({ shape: "all-play-all" }).config).toBeTruthy();
