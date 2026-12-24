@@ -487,7 +487,9 @@ export function isStageComplete(state: TournamentState, stageId: StageId): boole
   if (outstandingMatches(state, stageId).length > 0) return false;
 
   if (config.kind === "swiss") {
-    return runtime.roundsGenerated >= swissRoundTarget(config, runtime.entrantIds.length);
+    if (runtime.roundsGenerated >= swissRoundTarget(config, runtime.entrantIds.length)) return true;
+    // Everybody left: no other round can be drawn.
+    return !activeEntrants(state).some((e) => runtime.entrantIds.includes(e.id));
   }
   if (config.kind === "ladder") return false; // A ladder has no end.
   if (config.kind === "double_elimination" && config.grandFinalReset && config.playGrandFinal) {

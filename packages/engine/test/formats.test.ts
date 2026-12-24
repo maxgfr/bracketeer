@@ -466,6 +466,24 @@ describe("somebody who leaves halfway", () => {
     expect(drawnIn(driver, 2).sort()).toEqual(names(6));
   });
 
+  it("ends a swiss stage once nobody is left to draw", () => {
+    const driver = new Driver({ stages: [{ kind: "swiss", id: "main", rounds: 3 }] }, names(4));
+    driver.start("main");
+    for (const id of names(4)) leave(driver, id);
+    // What is on the board is still to be played.
+    expect(isStageComplete(driver.state, "main")).toBe(false);
+    for (const m of driver.playable()) driver.report(m.id, { kind: "points", scores: [13, 5] });
+    driver.advance("main");
+    expect(drawnIn(driver, 1)).toEqual([]);
+    expect(isStageComplete(driver.state, "main")).toBe(true);
+
+    // One who comes back is drawn again.
+    driver.apply([{ type: "entrant_status_changed", id: "p01", status: "active" }]);
+    expect(isStageComplete(driver.state, "main")).toBe(false);
+    driver.advance("main");
+    expect(drawnIn(driver, 1).filter(Boolean)).toEqual(["p01"]);
+  });
+
   it("does not make the partners who stay change", () => {
     const driver = new Driver(
       {
