@@ -203,6 +203,26 @@ describe("a score that does not fit the fixture", () => {
   });
 });
 
+describe("the table of a tournament with several stages", () => {
+  function played(): EventLog {
+    let log = started("groups-then-knockout", ["A", "B", "C", "D", "E", "F", "G", "H"]);
+    for (const match of ops.listMatches(log, { only: "ready" })) {
+      log = ops.report(log, { match: match.id, score: "13-7", actor: "test" }).log;
+    }
+    return ops.start(log, { actor: "test" }).log;
+  }
+
+  it("is the one of the stage or the group asked for", () => {
+    const log = played();
+    const group = replay(log).stages[0]!.groups[0]!;
+    const names = group.entrantIds.map((id) => ops.listEntrants(log).find((e) => e.id === id)!.name).sort();
+    expect(ops.standings(log, { stage: "groups", group: group.id }).map((r) => r.entrant).sort()).toEqual(names);
+    expect(ops.standings(log, { stage: "final-stage" }).every((r) => r.played === 0)).toBe(true);
+    // Without either, it is everything played so far.
+    expect(ops.standings(log).every((r) => r.played > 0)).toBe(true);
+  });
+});
+
 describe("choosing a starting point", () => {
   it("resolves a shape by id", () => {
     expect(ops.resolveStart({ shape: "all-play-all" }).config).toBeTruthy();

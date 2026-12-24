@@ -705,12 +705,17 @@ export function standings(
   const state = replay(log);
 
   let rows: StandingRow[];
-  if (input.overall || state.stages.length > 1) {
+  const asked = input.stage ?? input.group;
+  if (input.overall || (!asked && state.stages.length > 1)) {
     rows = overallStandings(state);
   } else {
-    const stage = input.stage ?? currentStageId(state);
+    const { group } = input;
+    const stage =
+      input.stage ??
+      (group && state.stages.find((s) => s.groups.some((g) => g.id === group))?.id) ??
+      currentStageId(state);
     if (!stage) return [];
-    rows = input.group ? groupStandings(state, stage, input.group) : stageStandings(state, stage);
+    rows = group ? groupStandings(state, stage, group) : stageStandings(state, stage);
   }
 
   return rows.map((row) => ({
