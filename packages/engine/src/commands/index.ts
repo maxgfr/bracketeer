@@ -190,19 +190,23 @@ export function qualifiersFrom(state: TournamentState, stageId: StageId): Entran
   const stillIn = (rows: readonly StandingRow[]) =>
     rows.map((r) => r.entrantId).filter((id) => active.has(id));
 
+  const ordered = stillIn(stageStandings(state, stageId, { ratings }));
   if (config.kind === "groups" && runtime.groups.length > 0) {
     const rankings = runtime.groups.map((group) => ({
       groupId: group.id,
       ordered: stillIn(groupStandings(state, stageId, group.id, { ratings })),
     }));
-    return selectQualifiers(rankings, {
-      perGroup: config.qualification.perGroup,
-      bestOfRest: config.qualification.bestOfRest,
-      total: config.qualification.count,
-    });
+    return selectQualifiers(
+      rankings,
+      {
+        perGroup: config.qualification.perGroup,
+        bestOfRest: config.qualification.bestOfRest,
+        total: config.qualification.count,
+      },
+      ordered,
+    );
   }
 
-  const ordered = stillIn(stageStandings(state, stageId, { ratings }));
   const limit = config.qualification.count;
   return limit && limit > 0 ? ordered.slice(0, limit) : ordered;
 }

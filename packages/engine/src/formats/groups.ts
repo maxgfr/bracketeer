@@ -89,11 +89,13 @@ export function allocateGroups(
  * `perGroup` takes a fixed number from each table. `bestOfRest` then tops up
  * from the best remaining entrants across all groups, compared by their
  * position within their own group first — the way an expanded World Cup picks
- * its best third-placed teams.
+ * its best third-placed teams. Those who finished in the same position are then
+ * separated by `across`, the order of everybody whatever their group.
  */
 export function selectQualifiers(
   groupRankings: readonly { groupId: string; ordered: readonly EntrantId[] }[],
   options: { perGroup: number | null; bestOfRest: number; total: number | null },
+  across: readonly EntrantId[] = [],
 ): EntrantId[] {
   const direct: EntrantId[] = [];
   const remainder: { entrantId: EntrantId; position: number }[] = [];
@@ -109,7 +111,7 @@ export function selectQualifiers(
 
   const extras = remainder
     .slice()
-    .sort((a, b) => a.position - b.position)
+    .sort((a, b) => a.position - b.position || across.indexOf(a.entrantId) - across.indexOf(b.entrantId))
     .slice(0, Math.max(0, options.bestOfRest))
     .map((r) => r.entrantId);
 

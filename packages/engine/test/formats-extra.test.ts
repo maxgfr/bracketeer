@@ -322,6 +322,34 @@ describe("formats reachable without engine changes", () => {
   });
 });
 
+describe("topping up with the best runners-up", () => {
+  it("compares them by what they did, not by the letter of their group", () => {
+    const driver = new Driver(
+      {
+        score: { kind: "points" },
+        stages: [
+          {
+            kind: "groups",
+            id: "groups",
+            groupCount: 2,
+            distribution: "sequential",
+            inner: { kind: "round_robin", id: "inner" },
+            qualification: { perGroup: 1, bestOfRest: 1 },
+          },
+          { kind: "single_elimination", id: "final" },
+        ],
+      },
+      names(6),
+    );
+    driver.start("groups");
+    // Both second places won one and lost one: p02 heavily, p05 by a point.
+    driver.playStage("groups", (a, b) =>
+      [a, b].includes("p05") ? (a < b ? (a === "p04" ? [13, 12] : [13, 0]) : b === "p04" ? [12, 13] : [0, 13]) : bySeed(a, b),
+    );
+    expect(qualifiersFrom(driver.state, "groups")).toEqual(["p01", "p04", "p05"]);
+  });
+});
+
 describe("groups whose inner format is a bracket", () => {
   /**
    * Regression. A group's fixtures used to be built with the plain stage id and
