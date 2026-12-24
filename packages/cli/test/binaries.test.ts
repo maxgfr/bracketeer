@@ -82,6 +82,15 @@ describe("the bracketeer command", () => {
     expect(link.url).not.toContain("&k=");
   });
 
+  it("takes the tournament named after a flag that has no value", () => {
+    run("new", "--shape", "knockout", "--entrants", "Marie,Luc", "--as", "meant");
+    run("new", "--shape", "knockout", "--entrants", "Ana,Paul", "--as", "recent");
+    run("undo", "--json", "meant");
+    const names = (id: string) => (JSON.parse(run("entrants", id, "--json")) as { name: string }[]).map((e) => e.name);
+    expect(names("recent")).toEqual(["Ana", "Paul"]);
+    expect(names("meant")).not.toContain("Marie");
+  });
+
   it("fails with a message rather than a stack trace", () => {
     expect(() => run("nonsense")).toThrow();
     try {

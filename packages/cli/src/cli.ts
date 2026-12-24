@@ -22,6 +22,9 @@ interface Args {
   flags: Record<string, (string | true)[]>;
 }
 
+/** Flags that are on or off, so what comes after one is not its value. */
+const SWITCHES = new Set(["json", "ready", "played", "overall"]);
+
 function parseArgs(argv: readonly string[]): Args {
   const [command = "help", ...rest] = argv;
   const positional: string[] = [];
@@ -35,8 +38,9 @@ function parseArgs(argv: readonly string[]): Args {
     }
     const name = token.slice(2);
     const next = rest[i + 1];
-    (flags[name] ??= []).push(next === undefined || next.startsWith("--") ? true : next);
-    if (next !== undefined && !next.startsWith("--")) i += 1;
+    const alone = SWITCHES.has(name) || next === undefined || next.startsWith("--");
+    (flags[name] ??= []).push(alone ? true : next);
+    if (!alone) i += 1;
   }
 
   return { command, positional, flags };
