@@ -2,6 +2,14 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.6](https://github.com/maxgfr/bracketeer/compare/v0.4.5...v0.4.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **cli:** name the folder that cannot be written, not a tournament that is not there ([2674de3](https://github.com/maxgfr/bracketeer/commit/2674de3c077325af9a132aa1eebd733fbe73fa44))
+* **cli:** refuse to replace a tournament with --as unless --force is given ([80155f0](https://github.com/maxgfr/bracketeer/commit/80155f0277f257d2b86b1e50bf7db7be85f90357))
+
 ## [0.4.5](https://github.com/maxgfr/bracketeer/compare/v0.4.4...v0.4.5) (2026-12-24)
 
 
