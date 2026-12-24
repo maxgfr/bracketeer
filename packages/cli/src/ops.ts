@@ -72,8 +72,12 @@ function now(): number {
 function apply(log: EventLog, actor: string, events: readonly DomainEvent[]): EventLog {
   // One time for the whole command, later than any other: it is what undo takes back.
   const at = log.reduce((latest, e) => Math.max(latest, e.at + 1), now());
+  // An undone event is gone from the file but not from the devices that opened a
+  // link with it, and they would keep it if its number were given again. The
+  // milliseconds since the start go past any number used before.
+  const used = at - (log[0]?.at ?? at);
   let out = log;
-  for (const event of events) out = appendEvent(out, actor, event, at);
+  for (const event of events) out = appendEvent(out, actor, event, at, used);
   return out;
 }
 

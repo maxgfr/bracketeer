@@ -6,8 +6,8 @@
  * in it rather than by an id nobody has seen.
  */
 
-import { parseConfig, replay, type EventLog } from "@bracketeer/engine";
-import { describe, expect, it } from "vitest";
+import { mergeLogs, parseConfig, replay, type EventLog } from "@bracketeer/engine";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as ops from "../src/ops.js";
 
 function started(shape = "knockout", names = ["Marie", "Luc", "Ana", "Paul"]): EventLog {
@@ -162,6 +162,23 @@ describe("entrants entered together", () => {
     const { log, result } = ops.addEntrants(ops.create({ shape: "knockout", seed: 7, actor: "test" }).log, { names: ["José", "Jose", "JOSE"], actor: "test" });
     expect(result.added).toHaveLength(3);
     expect(ops.listEntrants(log).map((e) => e.name)).toEqual(["José", "Jose", "JOSE"]);
+  });
+});
+
+describe("a result reported again after an undo", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("replaces the first one on a device that had seen it", () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 });
+    const before = started();
+    const match = ops.listMatches(before, { only: "ready" })[0]!.id;
+    vi.advanceTimersByTime(60_000);
+    const wrong = ops.report(before, { match, score: "13-5", actor: "test" }).log;
+    vi.advanceTimersByTime(60_000);
+    const right = ops.report(ops.undo(wrong, "test").log, { match, score: "5-13", actor: "test" }).log;
+
+    const seen = mergeLogs(wrong, right);
+    expect(ops.listMatches(seen).find((m) => m.id === match)?.score).toBe("5–13");
   });
 });
 
