@@ -2,6 +2,13 @@
 
 What changed in each release, generated from the commit messages.
 
+## [0.4.7](https://github.com/maxgfr/bracketeer/compare/v0.4.6...v0.4.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **web:** show the players' names beside their score fields ([f95c986](https://github.com/maxgfr/bracketeer/commit/f95c986e9bd2dff1d2cad6aa07c0a845e7776649))
+
 ## [0.4.6](https://github.com/maxgfr/bracketeer/compare/v0.4.5...v0.4.6) (2026-12-24)
 
 
