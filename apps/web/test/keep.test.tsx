@@ -15,14 +15,15 @@ import {
 } from "@bracketeer/engine";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import type { Changes } from "localkeep";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
 import { encode } from "../src/lib/codec.js";
-import { forgetTournament, initStorage, isWatching, listTournaments, loadLog, readStored, saveLog, undoneIn } from "../src/lib/storage.js";
+import { actorId, forgetTournament, initStorage, isWatching, listTournaments, loadLog, readStored, saveLog, undoneIn } from "../src/lib/storage.js";
 import type { TournamentRecord } from "../src/sync/records.js";
-import { adapter, countDamaged } from "../src/sync/sync.js";
+import { adapter, countDamaged, keep } from "../src/sync/sync.js";
 
 const AT = 1_700_000_000_000;
 const add = (log: EventLog, actor: string, event: DomainEvent) => appendEvent(log, actor, event, AT + log.length);
@@ -34,7 +35,7 @@ const score = (matchId: string, a: number, b: number): DomainEvent => ({
 
 function started(): EventLog {
   const config = { score: { kind: "points" as const, target: 13 }, entrantFields: [{ key: "phone", label: "Phone" }] };
-  let log = add([], "me", createTournament({ name: "Club Open", config, seed: 1, createdAt: "2026-01-01T00:00:00.000Z" }));
+  let log = add([], "you", createTournament({ name: "Club Open", config, seed: 1, createdAt: "2026-01-01T00:00:00.000Z" }));
   for (const name of ["Ana", "Ben", "Cleo", "Dan"]) log = add(log, "me", addEntrant({ id: name, name, meta: { phone: `06 ${name}` } }));
   for (const event of startStage(replay(log), "main")) log = add(log, "me", event);
   return log;
@@ -129,6 +130,30 @@ describe("what a sync reads and writes", () => {
     expect((await adapter.read()).get(KEY)).toEqual({ log: scored });
   });
 
+  it("does not lose to an old link what was played since, in a tournament that itself came from one", async () => {
+    const scored = add(base, "phone", score(first, 13, 7));
+    await bring({ "tournament/v": { log: scored, fromLink: true } });
+    expect(await bring({ "tournament/v": { log: base, fromLink: true } })).toBe(false);
+    expect(loadLog("v")).toEqual(scored);
+  });
+
+  it("puts back a version that came from a link when it is asked for", async () => {
+    const theirs = add(base, "phone", score(first, 13, 6));
+    await saveLog("w", theirs, about);
+    const file = await keep.exportFile();
+    for (const mine of [add(base, "me", score(first, 3, 13)), base]) {
+      forgetTournament("w");
+      await waitFor(async () => expect((await readStored()).size).toBe(1));
+      await saveLog("w", mine, { ...about, fromLink: true });
+      await keep.importFile(file, { mode: "replace" });
+      expect(loadLog("w")).toEqual(theirs);
+      await keep.restoreCopy(keep.state.copies[0]!.id);
+      expect(loadLog("w")).toEqual(mine);
+      // The other devices take it for a version like any other
+      expect((await adapter.read()).get("tournament/w")).not.toHaveProperty("fromLink");
+    }
+  });
+
   it("keeps a score that was undone, once its tournament was removed and put back with it", async () => {
     const scored = add(base, "me", score(first, 13, 4));
     undoneIn("t").add(scored.at(-1)!.id);
@@ -203,6 +228,89 @@ describe("the page that is open", () => {
     }
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText(/^Score for/)).toBeNull();
+  });
+
+  it("does not give the score of a pair to another partner", async () => {
+    const user = userEvent.setup();
+    const config = {
+      score: { kind: "points" as const, target: 13 },
+      entrant: { kind: "drawn_team" as const, teamSize: 2 },
+      stages: [{ id: "main", kind: "swiss" as const, rounds: 3 }],
+    };
+    const drawn = (names: string[]) => {
+      let log = add([], "you", createTournament({ name: "Club Open", config, seed: 1, createdAt: "2026-01-01T00:00:00.000Z" }));
+      for (const id of names) log = add(log, "you", addEntrant({ id, name: id }));
+      for (const event of startStage(replay(log), "main")) log = add(log, "you", event);
+      return log;
+    };
+    const pairs = drawn(["Ana", "Ben", "Cleo", "Dan"]);
+    await bring({ [KEY]: { log: pairs } });
+    await open();
+    await user.click(screen.getAllByRole("button", { name: /enter the score/i })[0]!);
+    const field = screen.getAllByLabelText(/^Score for/)[0]!;
+    await user.type(field, "13");
+    const teams = screen.getAllByLabelText(/^Score for/).map((one) => one.getAttribute("aria-label"));
+    // The partner of one of the four is another person: the lead of each side stays
+    const swapped = JSON.parse(JSON.stringify(pairs).replaceAll('"Dan"', '"Eve"')) as EventLog;
+    await sync({ [KEY]: { log: swapped } });
+    expect(screen.getByText(/this score cannot be recorded/i)).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Score for/).map((one) => one.getAttribute("aria-label"))).toEqual(teams);
+    expect(field).toBeDisabled();
+  });
+
+  it("keeps what is typed while the rules count otherwise, until they are back", async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getAllByRole("button", { name: /enter the score/i })[0]!);
+    const field = screen.getByLabelText("Score for Ana");
+    await user.type(field, "13");
+    const sets = add(base, "phone", { type: "config_replaced", config: parseConfig({ score: { kind: "sets" } }) });
+    await sync({ [KEY]: { log: sets } });
+    expect(screen.getByText(/this score cannot be recorded/i)).toBeInTheDocument();
+    expect(field).toBeDisabled();
+    await sync({ [KEY]: { log: base, undone: [sets.at(-1)!.id] } });
+    expect(screen.getByLabelText("Score for Ana")).toBe(field);
+    expect(field).toHaveValue("13");
+    expect(field).toBeEnabled();
+  });
+
+  it("does not undo what a score recorded since on another device stands on", async () => {
+    const user = userEvent.setup();
+    const semis = (firstScore: [number, number]) => add(add(base, "x", score(second, 13, 5)), actorId(), score(first, ...firstScore));
+    const mine = semis([13, 5]);
+    const final = replay(mine).matches.find((m) => m.status === "ready")!.id;
+    const scored = add(mine, "phone", score(final, 13, 9));
+    await saveLog("t", mine, about);
+    await open();
+    await sync({ [KEY]: { log: scored } });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText(/undo was not applied/i)).toBeInTheDocument();
+    expect(loadLog("t")).toEqual(scored);
+  });
+
+  it("does not undo a draw that was played on another device", async () => {
+    const user = userEvent.setup();
+    const me = actorId();
+    const start = base.filter((e) => e.event.type !== "round_generated" && e.event.type !== "stage_started");
+    let mine: EventLog = start;
+    for (const event of startStage(replay(start), "main")) mine = appendEvent(mine, me, event, AT + 100);
+    const scored = add(mine, "phone", score(first, 13, 9));
+    await bring({ [KEY]: { log: scored } });
+    await open();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText(/undo was not applied/i)).toBeInTheDocument();
+    expect(screen.getByText("1 played")).toBeInTheDocument();
+  });
+
+  it("takes the version that came back after a removal, and nothing of the one still shown", async () => {
+    await saveLog("t", add(base, "phone", score(first, 13, 9)), about);
+    await open();
+    await sync({}, { remove: [KEY] });
+    const imported = add(base, "phone2", score(second, 9, 13));
+    await sync({ [KEY]: { log: imported } });
+    await waitFor(() => expect(screen.getByText("1 played")).toBeInTheDocument());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    expect((await readStored()).get("t")?.log).toEqual(imported);
   });
 
   it("follows an undo made elsewhere, without a word about another version", async () => {

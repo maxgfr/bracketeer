@@ -13,6 +13,7 @@ import {
   ratingValues,
   replay,
   appendEvent,
+  teamsOf,
   type DomainEvent,
   type EventLog,
   type TournamentState,
@@ -57,8 +58,10 @@ export interface TournamentStore {
   /** Take back everything the last press did, on every device in the room. */
   undo: () => void;
   canUndo: boolean;
-  /** The last change was left out: the tournament could not be worked out with it. */
-  refused: boolean;
+  /** The last change, or the last undo, was left out: the tournament could not be worked out with it. */
+  refused: "change" | "undo" | null;
+  /** How many times something was undone on this page. */
+  undos: number;
   /** False when the browser refused to persist — private mode, or a full quota. */
   persisted: boolean;
   /** Removed elsewhere while it is on this page: what is shown is stored nowhere. */
@@ -89,6 +92,22 @@ function canReplay(log: EventLog): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether every score stays with the players who made it. Another device may have recorded
+ * one since, on the draw or the winner that an undo takes back.
+ */
+function keepsScores(before: EventLog, after: EventLog): boolean {
+  if (!canReplay(after)) return true; // `change` refuses it
+  const kept = new Set(after.map((e) => e.id));
+  const scored = new Set(before.flatMap((e) => (e.event.type === "result_reported" && kept.has(e.id) ? [e.event.matchId] : [])));
+  const [was, is] = [stateOf(before), stateOf(after)];
+  return was.matches.every((match) => {
+    if (!match.result || !scored.has(match.id)) return true;
+    const now = is.matches.find((m) => m.id === match.id);
+    return now !== undefined && JSON.stringify(teamsOf(is, now)) === JSON.stringify(teamsOf(was, match));
+  });
 }
 
 /** The events one press of a button produced: they carry the same time. */
@@ -184,7 +203,8 @@ export function useTournament(
   /** Not on this device any more, or yet, and a link is all there is of it: it may be an old one. */
   const fromOldLink = useRef(log.length > 0 && loadLog(id) === null && (fromLink?.length ?? 0) > 0);
   const [persisted, setPersisted] = useState(true);
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<"change" | "undo" | null>(null);
+  const [undos, setUndos] = useState(0);
   const [replaced, setReplaced] = useState(false);
   const [removed, setRemoved] = useState(false);
   /** The same, for what must know at once. Only a change made on this page stores it again. */
@@ -229,16 +249,19 @@ export function useTournament(
     () =>
       onStored((changed, dropped, byKeep) => {
         if (changed !== id) return;
+        const wasGone = gone.current;
         gone.current = (byKeep || sync.isSetUp()) && loadLog(id) === null;
         setRemoved(gone.current);
         if (gone.current) return;
-        const mine = current.current.filter((e) => !dropped.has(e.id));
-        if (mine.length < current.current.length) setReplaced(true);
+        const kept = current.current.filter((e) => !dropped.has(e.id));
+        if (kept.length < current.current.length) setReplaced(true);
+        // Here again: what was still shown is not stored with it, unless it was asked for.
+        const mine = wasGone ? [] : kept;
         const next = combineTabs(loadLog(id) ?? [], mine, undoneIn(id));
         if (sameEvents(next, current.current) || change(next)) return;
         // The two contradict each other. What is stored was there first, and the
         // change made here is not in it.
-        if (change(loadLog(id) ?? [])) setRefused(true);
+        if (change(loadLog(id) ?? [])) setRefused("change");
       }),
     [id, change],
   );
@@ -253,7 +276,7 @@ export function useTournament(
       const used = highestSeq(next, actor, undoneIn(id));
       for (const event of list) next = appendEvent(next, actor, event, at, used);
       const taken = change(next);
-      setRefused(!taken);
+      setRefused(taken ? null : "change");
       if (!taken) return;
       comeBack();
       setReplaced(false);
@@ -275,10 +298,16 @@ export function useTournament(
   const undo = useCallback(() => {
     const taken = new Set(lastPress(current.current, actor).map((e) => e.id));
     if (taken.size === 0) return;
-    if (!change(current.current.filter((e) => !taken.has(e.id)))) return;
+    const next = current.current.filter((e) => !taken.has(e.id));
+    if (!keepsScores(current.current, next)) {
+      setRefused("undo");
+      return;
+    }
+    if (!change(next)) return;
     comeBack();
     for (const one of taken) undoneIn(id).add(one);
-    setRefused(false);
+    setRefused(null);
+    setUndos((n) => n + 1);
   }, [id, actor, change, comeBack]);
 
   const canUndo = useMemo(() => lastPress(log, actor).length > 0, [log, actor]);
@@ -297,6 +326,7 @@ export function useTournament(
     undo,
     canUndo,
     refused,
+    undos,
     persisted,
     removed,
     keep,

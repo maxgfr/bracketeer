@@ -88,7 +88,13 @@ export const adapter: Adapter = {
         const mine = recordOf(key) as TournamentRecord | undefined;
         // Removed on another device, then opened there from a link: it takes nothing away
         // from the tournament that is run here.
-        const kept = mine && tellsLess(given, mine) ? (mergeRecord(undefined, mine, given) ?? mine) : given;
+        const { fromLink: _fromLink, ...asked } = given;
+        const kept =
+          isAskedFor && !given.watching
+            ? asked
+            : mine && tellsLess(given, mine)
+              ? (mergeRecord(undefined, mine, given) ?? mine)
+              : given;
         if (!same(kept, given)) asGiven = false;
         next.set(idOf(key), toStored(kept));
       }
@@ -101,7 +107,30 @@ export const adapter: Adapter = {
   },
 };
 
-export const keep = createKeep({ adapter });
+const made = createKeep({ adapter });
+
+/**
+ * Whether what is written is a version somebody asked for. It is then taken as it is, and
+ * is no copy from a link any more, or this device and the others would refuse it (`tellsLess`).
+ */
+let isAskedFor = false;
+async function askFor<T>(work: () => Promise<T>): Promise<T> {
+  isAskedFor = true;
+  try {
+    return await work();
+  } finally {
+    isAskedFor = false;
+  }
+}
+
+export const keep: typeof made = Object.create(made, {
+  restoreCopy: { value: (id: string) => askFor(() => made.restoreCopy(id)) },
+  restoreAside: { value: (id: string) => askFor(() => made.restoreAside(id)) },
+  importFile: {
+    value: (...given: Parameters<typeof made.importFile>) =>
+      given[1]?.mode === "replace" ? askFor(() => made.importFile(...given)) : made.importFile(...given),
+  },
+});
 
 keep.subscribe(({ syncing }) => {
   if (!syncing) refused.clear();

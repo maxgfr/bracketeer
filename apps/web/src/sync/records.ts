@@ -118,6 +118,25 @@ const creationOf = (record: TournamentRecord) => {
 /** It came from a link, and may hold less than the tournament that is run elsewhere. */
 const isPartial = (record: TournamentRecord): boolean => (record.watching ?? record.fromLink) === true;
 
+/**
+ * Rules changed since, as a watch link tells them, say nothing of the private columns.
+ * Followed as they are, they would take those away from the tournament that is run.
+ */
+function withPrivateFields(record: TournamentRecord, run: TournamentRecord): TournamentRecord {
+  if (!record.watching || run.watching) return record;
+  const known = new Set(run.log.map((e) => e.id));
+  const hidden = replay(run.log).config.entrantFields.filter((field) => field.private);
+  const log = record.log.map((envelope) => {
+    const { event } = envelope;
+    if (event.type !== "config_replaced" || known.has(envelope.id)) return envelope;
+    const { entrantFields } = event.config;
+    const fields = entrantFields ?? [];
+    const missing = hidden.filter(({ key }) => !fields.some((field) => field.key === key));
+    return { ...envelope, event: { ...event, config: { ...event.config, entrantFields: [...fields, ...missing] } } };
+  });
+  return { ...record, log };
+}
+
 const seatsOf = (match: Match) => match.sides.map((side) => side.entrantId);
 
 /** What an event settles, by name. Two sides that settle the same thing cannot both be followed. */
@@ -241,25 +260,27 @@ function agree(
  * one put an earlier version back, or when they are two tournaments under one id: one
  * version shows, and the other is set aside whole.
  */
-export function mergeRecord(base: unknown, mine: unknown, theirs: unknown): TournamentRecord | undefined {
-  if (!isReadable(mine) || !isReadable(theirs)) return undefined;
+export function mergeRecord(base: unknown, here: unknown, there: unknown): TournamentRecord | undefined {
+  if (!isReadable(here) || !isReadable(there)) return undefined;
   // Two tournaments that got one id are no versions of each other.
-  if (creationOf(mine) !== creationOf(theirs)) return undefined;
+  if (creationOf(here) !== creationOf(there)) return undefined;
+  const [mine, theirs] = [withPrivateFields(here, there), withPrivateFields(there, here)];
   const before = new Set(isReadable(base) ? base.undone : []);
-  const live = new Set([...mine.log, ...theirs.log].map((e) => e.id));
+  // A link may be older than the undoing: it puts nothing back.
+  const live = new Set([mine, theirs].filter((side) => !isPartial(side)).flatMap((side) => side.log.map((e) => e.id)));
   const undone = [...new Set([...(mine.undone ?? []), ...(theirs.undone ?? [])])]
     // Undone when both started, and there now: an older version was put back.
     .filter((id) => !(before.has(id) && live.has(id)))
     .sort();
   const without = new Set(undone);
 
-  const [here, there] = [mine, theirs].map((side) => new Set(side.log.map(publicOf))) as [Set<string>, Set<string>];
+  const [ours, others] = [mine, theirs].map((side) => new Set(side.log.map(publicOf))) as [Set<string>, Set<string>];
   // Gone from one side though nobody undid it: that side took the whole of an earlier version.
   const replacedIn = (side: TournamentRecord, events: Set<string>) =>
     !isPartial(side) &&
     isReadable(base) &&
     base.log.some((e) => !events.has(publicOf(e)) && !side.undone?.includes(e.id));
-  if (replacedIn(mine, here) || replacedIn(theirs, there)) return undefined;
+  if (replacedIn(mine, ours) || replacedIn(theirs, others)) return undefined;
 
   /** What a side did: the events that only it has, and those that only it undid. */
   const didBy = (side: TournamentRecord, other: TournamentRecord, events: Set<string>, others: Set<string>) =>
@@ -271,8 +292,8 @@ export function mergeRecord(base: unknown, mine: unknown, theirs: unknown): Tour
   const log = joinLogs(mine.log, theirs.log, without);
   if (!canReplay(log)) return undefined;
   const sides = [
-    { log: mine.log, did: didBy(mine, theirs, here, there) },
-    { log: theirs.log, did: didBy(theirs, mine, there, here) },
+    { log: mine.log, did: didBy(mine, theirs, ours, others) },
+    { log: theirs.log, did: didBy(theirs, mine, others, ours) },
   ];
   if (!agree(sides, log)) return undefined;
   return {
@@ -292,7 +313,10 @@ export function mergeRecord(base: unknown, mine: unknown, theirs: unknown): Tour
  * since the link was made.
  */
 export function tellsLess(copy: TournamentRecord, here: TournamentRecord): boolean {
-  if (isPartial(copy) && !isPartial(here)) return true;
+  if (isPartial(copy)) {
+    const events = new Set(copy.log.map(publicOf));
+    if (!isPartial(here) || here.log.some((e) => !events.has(publicOf(e)) && !copy.undone?.includes(e.id))) return true;
+  }
   const byId = new Map(here.log.map((e) => [e.id, e]));
   return copy.log.some((e) => {
     const mine = byId.get(e.id);

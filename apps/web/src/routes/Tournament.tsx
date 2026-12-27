@@ -182,8 +182,9 @@ function TournamentPage({ id }: { id: string }) {
           {store.refused ? (
             <div role="alert" className="no-print sticky top-2 z-10 mt-4">
               <Notice tone="warn">
-                That change was not applied: this tournament cannot be worked out with it. Results
-                already entered have to match the way a result is recorded.
+                {store.refused === "undo"
+                  ? "Undo was not applied: a score recorded since, on another device, depends on that change."
+                  : "That change was not applied: this tournament cannot be worked out with it. Results already entered have to match the way a result is recorded."}
               </Notice>
             </div>
           ) : null}

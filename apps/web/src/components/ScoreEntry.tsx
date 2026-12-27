@@ -12,6 +12,7 @@
 
 import {
   normalizeResult,
+  teamsOf,
   type Match,
   type MatchResult,
   type ScoreConfig,
@@ -44,15 +45,18 @@ export function ScoreEntry(props: Props) {
   // Another device, or another tab, may see to the same fixture while this is filled in,
   // or to an earlier one, which sends other players to it.
   const now = state.matches.find((m) => m.id === match.id);
-  const [opened] = useState(() => JSON.stringify(now?.result));
-  const seats = (m: Match) => m.sides.map((side) => side.entrantId).join(" ");
+  const [opened] = useState(state);
+  const resultOf = (s: TournamentState) => JSON.stringify(s.matches.find((m) => m.id === match.id)?.result);
+  const teams = (s: TournamentState, m: Match) => JSON.stringify(teamsOf(s, m));
   const blocked = !now
     ? "This fixture was taken back on another device, so this score cannot be recorded."
-    : seats(now) !== seats(match) || now.status === "void"
-      ? `This fixture changed on another device, so this score cannot be recorded. It is now ${now.sides.map((_, i) => sideName(state, now, i)).join(" v ")}.`
-      : null;
+    : state.config.score.kind !== opened.config.score.kind
+      ? "Results are recorded another way since, by a change made on another device, so this score cannot be recorded."
+      : teams(state, now) !== teams(opened, match) || now.status === "void"
+        ? `This fixture changed on another device, so this score cannot be recorded. It is now ${now.sides.map((_, i) => sideName(state, now, i)).join(" v ")}.`
+        : null;
   const elsewhere =
-    now?.result && JSON.stringify(now.result) !== opened
+    now?.result && resultOf(state) !== resultOf(opened)
       ? `Another device recorded ${now.sides.map((_, i) => `${sideName(state, now, i)} ${sideScore(now.result, i)}`).join(", ")}. Recording yours replaces it.`
       : null;
   const said = blocked ?? elsewhere;
@@ -72,7 +76,7 @@ export function ScoreEntry(props: Props) {
       ) : null}
       {/* Disabled rather than gone: what was typed can still be read, and is back with the players. */}
       <fieldset disabled={blocked !== null} className="min-w-0">
-        <EntryForm {...props} onCancel={blocked === null ? props.onCancel : undefined} />
+        <EntryForm {...props} state={blocked === null ? state : opened} onCancel={blocked === null ? props.onCancel : undefined} />
       </fieldset>
       {blocked && props.onCancel ? (
         <Button variant="quiet" onClick={props.onCancel}>

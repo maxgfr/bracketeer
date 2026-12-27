@@ -162,6 +162,17 @@ describe("one tournament scored on two devices", () => {
     expect(merged).not.toHaveProperty("fromLink");
   });
 
+  it("does not bring back from an older link a score that was undone", () => {
+    const scored = add(base.log, "me", score(first, 13, 5));
+    const undone = { log: base.log, undone: [scored.at(-1)!.id] };
+    const old: TournamentRecord = { log: scored, fromLink: true };
+    const theirs = { log: add(base.log, "phone", score(second, 9, 13)), undone: undone.undone };
+    for (const merged of [mergeRecord(undone, old, theirs), mergeRecord(undone, theirs, old)]) {
+      expect(results(merged)).toEqual([[second, [9, 13]]]);
+      expect(merged?.undone).toEqual(undone.undone);
+    }
+  });
+
   it("is set aside whole when the two contradict each other", () => {
     const rules = parseConfig({ score: { kind: "sets" } });
     const mine = { log: add(base.log, "me", { type: "config_replaced", config: rules }) };
@@ -180,6 +191,16 @@ describe("a copy that came from a watch link", () => {
       expect(replay(merged!.log).entrants[0]?.meta.phone).toBe("06 Ana");
       expect(merged).not.toHaveProperty("watching");
       expect(results(merged)).toHaveLength(1);
+    }
+  });
+
+  it("brings newer rules, and leaves the private columns there", () => {
+    const later = add(base.log, "phone", { type: "config_replaced", config: { ...config, schedule: { ...config.schedule, matchDurationMinutes: 20 } } });
+    const newer: TournamentRecord = { log: logFor(later, replay(later).config, "watch"), watching: true };
+    for (const merged of [mergeRecord(undefined, newer, base), mergeRecord(undefined, base, newer)]) {
+      const after = replay(merged!.log).config;
+      expect(after.schedule.matchDurationMinutes).toBe(20);
+      expect(after.entrantFields).toEqual(config.entrantFields);
     }
   });
 

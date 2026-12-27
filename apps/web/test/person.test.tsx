@@ -106,6 +106,19 @@ describe("undo", () => {
     expect(screen.getByRole("button", { name: /start the tournament/i })).toBeInTheDocument();
   });
 
+  it("takes back the result whose correction is open", async () => {
+    const user = userEvent.setup();
+    open(build(points, four));
+    await user.click(screen.getAllByRole("button", { name: /enter the score/i })[0]!);
+    const [one, other] = screen.getAllByLabelText(/^Score for/) as [HTMLElement, HTMLElement];
+    await user.type(one, "13");
+    await user.type(other, "5{Enter}");
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.queryByText("1 played")).toBeNull();
+    for (const field of screen.getAllByLabelText(/^Score for/)) expect(field).toHaveValue("");
+  });
+
   it("does not take back the tournament itself", async () => {
     const user = userEvent.setup();
     window.location.hash = "#/new";

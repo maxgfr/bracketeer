@@ -18,7 +18,12 @@ import { Challenges } from "./Challenges.js";
 export function FixturesPanel({ store }: { store: Store }) {
   const { state, dispatch } = store;
   /** The fixture being scored, as it was when it was opened, and whether it already had a result. */
-  const [form, setForm] = useState<{ match: Match; correcting: boolean } | null>(null);
+  const [form, setForm] = useState<{ match: Match; correcting: boolean; undos: number } | null>(null);
+  // Undone here, and not on another device: the form is then for the fixture as it is now.
+  if (form && form.undos !== store.undos) {
+    const match = state.matches.find((m) => m.id === form.match.id);
+    setForm(match ? { match, correcting: match.result !== null, undos: store.undos } : null);
+  }
   const editing = form?.match.id ?? null;
   const [justRecorded, setJustRecorded] = useState<string | null>(null);
 
@@ -64,6 +69,7 @@ export function FixturesPanel({ store }: { store: Store }) {
 
   const record = (match: Match) => (
     <ScoreEntry
+      key={form && JSON.stringify([form.match.result, form.match.sides])}
       state={state}
       match={form?.match ?? match}
       onSubmit={(result) => {
@@ -111,7 +117,7 @@ export function FixturesPanel({ store }: { store: Store }) {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setForm({ match, correcting: false })}
+                    onClick={() => setForm({ match, correcting: false, undos: store.undos })}
                     className="mt-1.5 block w-full pl-4 text-left"
                   >
                     {names(match)}
@@ -165,7 +171,7 @@ export function FixturesPanel({ store }: { store: Store }) {
                         <Button
                           variant="quiet"
                           className="no-print"
-                          onClick={() => setForm({ match, correcting: true })}
+                          onClick={() => setForm({ match, correcting: true, undos: store.undos })}
                           title="Correct this result"
                         >
                           Edit
