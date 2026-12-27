@@ -2,6 +2,18 @@
 
 What changed in each release, generated from the commit messages.
 
+# [0.5.0](https://github.com/maxgfr/bracketeer/compare/v0.4.7...v0.5.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* **web:** keep every score with the players who made it ([3df43b0](https://github.com/maxgfr/bracketeer/commit/3df43b02dbab3120dfe5a1633c717c274bec83ff))
+
+
+### Features
+
+* keep the data on a storage of your own ([6d4635d](https://github.com/maxgfr/bracketeer/commit/6d4635db8334b6a406f4cabb08caf3663f51ab18))
+
 ## [0.4.7](https://github.com/maxgfr/bracketeer/compare/v0.4.6...v0.4.7) (2026-12-24)
 
 
