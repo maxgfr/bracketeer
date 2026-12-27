@@ -1,0 +1,780 @@
+{
+ "logs": {
+  "8y67hdjvcq": [
+   {
+    "id": "t4o894fg:1",
+    "actor": "t4o894fg",
+    "seq": 1,
+    "lamport": 1,
+    "at": 1798405841195,
+    "event": {
+     "type": "tournament_created",
+     "name": "Spring league",
+     "config": {
+      "stages": [
+       {
+        "kind": "single_elimination",
+        "id": "main",
+        "name": "Main draw"
+       }
+      ],
+      "entrantFields": [
+       {
+        "key": "affiliation",
+        "label": "Club or team",
+        "private": false
+       }
+      ]
+     },
+     "seed": 2019354702,
+     "createdAt": "2026-12-27T21:10:41.195Z"
+    }
+   },
+   {
+    "id": "t4o894fg:2",
+    "actor": "t4o894fg",
+    "seq": 2,
+    "lamport": 2,
+    "at": 1798405841196,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 1,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "kzihch",
+      "name": "Emma"
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:3",
+    "actor": "t4o894fg",
+    "seq": 3,
+    "lamport": 3,
+    "at": 1798405841197,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 2,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "ng5khh",
+      "name": "Lucas"
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:4",
+    "actor": "t4o894fg",
+    "seq": 4,
+    "lamport": 4,
+    "at": 1798405841198,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 3,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "bexmk7",
+      "name": "Nina"
+     }
+    }
+   }
+  ],
+  "fhgd3a6s9m": [
+   {
+    "id": "t4o894fg:1",
+    "actor": "t4o894fg",
+    "seq": 1,
+    "lamport": 1,
+    "at": 1798405840512,
+    "event": {
+     "type": "tournament_created",
+     "name": "Club night",
+     "config": {
+      "stages": [
+       {
+        "kind": "single_elimination",
+        "id": "main",
+        "name": "Main draw"
+       }
+      ],
+      "entrantFields": [
+       {
+        "key": "affiliation",
+        "label": "Club or team",
+        "private": false
+       }
+      ]
+     },
+     "seed": 1148310553,
+     "createdAt": "2026-12-27T21:10:40.512Z"
+    }
+   },
+   {
+    "id": "t4o894fg:2",
+    "actor": "t4o894fg",
+    "seq": 2,
+    "lamport": 2,
+    "at": 1798405840513,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 1,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "n86hqb",
+      "name": "Marie"
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:3",
+    "actor": "t4o894fg",
+    "seq": 3,
+    "lamport": 3,
+    "at": 1798405840514,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 2,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "8cxdpm",
+      "name": "Luc"
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:4",
+    "actor": "t4o894fg",
+    "seq": 4,
+    "lamport": 4,
+    "at": 1798405840515,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 3,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "ezznxz",
+      "name": "Ana"
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:5",
+    "actor": "t4o894fg",
+    "seq": 5,
+    "lamport": 5,
+    "at": 1798405840516,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 4,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "no4wxd",
+      "name": "Paul"
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:6",
+    "actor": "t4o894fg",
+    "seq": 6,
+    "lamport": 6,
+    "at": 1798405840642,
+    "event": {
+     "type": "config_replaced",
+     "config": {
+      "entrant": {
+       "kind": "individual"
+      },
+      "match": {
+       "sidesPerMatch": 2,
+       "hasHomeSide": false
+      },
+      "score": {
+       "kind": "points",
+       "target": null,
+       "cap": null,
+       "allowDraw": false,
+       "marginMeaningful": true,
+       "integerOnly": true
+      },
+      "standings": {
+       "pointsSource": "outcome",
+       "initialScore": {
+        "source": "none",
+        "bandSize": 100,
+        "maxBonus": 3,
+        "floor": null
+       },
+       "pointsSystem": {
+        "win": 1,
+        "draw": 0.5,
+        "loss": 0,
+        "bye": 1,
+        "forfeitWin": 1,
+        "forfeitLoss": 0,
+        "overtimeWin": null,
+        "overtimeLoss": null,
+        "bonusRules": []
+       },
+       "tiebreakers": [
+        {
+         "key": "points",
+         "direction": "desc"
+        },
+        {
+         "key": "head_to_head",
+         "direction": "desc"
+        },
+        {
+         "key": "point_diff",
+         "direction": "desc"
+        },
+        {
+         "key": "points_for",
+         "direction": "desc"
+        },
+        {
+         "key": "drawn_lot",
+         "direction": "desc"
+        }
+       ]
+      },
+      "pairing": {
+       "strategy": "seeded",
+       "constraints": {
+        "avoidRematch": {
+         "enabled": true,
+         "weight": 1000
+        },
+        "avoidSameMeta": {
+         "enabled": false,
+         "field": "club",
+         "weight": 500
+        },
+        "balanceByes": {
+         "enabled": true,
+         "weight": 800
+        },
+        "balanceHomeAway": {
+         "enabled": true,
+         "weight": 100
+        },
+        "searchBudget": 200000
+       },
+       "byePolicy": "lowest_ranked"
+      },
+      "rating": {
+       "system": "elo",
+       "initial": 1000,
+       "elo": {
+        "k": 24,
+        "provisionalK": 40,
+        "provisionalMatches": 10,
+        "marginOfVictory": false,
+        "floor": null,
+        "ceiling": null
+       },
+       "glicko2": {
+        "initialRd": 350,
+        "initialVolatility": 0.06,
+        "tau": 0.5
+       },
+       "trueskill": {
+        "mu": 25,
+        "sigma": 8.333333333333334,
+        "beta": 4.166666666666667,
+        "tau": 0.08333333333333333,
+        "drawProbability": 0.1
+       },
+       "carryOver": true
+      },
+      "schedule": {
+       "startsAt": null,
+       "matchDurationMinutes": 45,
+       "breakBetweenRoundsMinutes": 15,
+       "venues": [],
+       "concurrentMatches": null,
+       "timezone": "UTC"
+      },
+      "stages": [
+       {
+        "id": "main",
+        "name": "Main draw",
+        "qualification": {
+         "count": null,
+         "perGroup": null,
+         "bestOfRest": 0
+        },
+        "kind": "single_elimination",
+        "seeding": {
+         "method": "standard",
+         "slots": []
+        },
+        "consolation": "none"
+       }
+      ],
+      "entrantFields": [
+       {
+        "key": "affiliation",
+        "label": "Club or team",
+        "private": false
+       },
+       {
+        "key": "phone",
+        "label": "Phone",
+        "private": true
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:7",
+    "actor": "t4o894fg",
+    "seq": 7,
+    "lamport": 7,
+    "at": 1798405840650,
+    "event": {
+     "type": "entrant_updated",
+     "id": "n86hqb",
+     "patch": {
+      "meta": {
+       "phone": "0612345678"
+      }
+     }
+    }
+   },
+   {
+    "id": "t4o894fg:8",
+    "actor": "t4o894fg",
+    "seq": 8,
+    "lamport": 8,
+    "at": 1798405840675,
+    "event": {
+     "type": "stage_started",
+     "stageId": "main",
+     "entrantIds": [
+      "n86hqb",
+      "8cxdpm",
+      "ezznxz",
+      "no4wxd"
+     ],
+     "groups": []
+    }
+   },
+   {
+    "id": "t4o894fg:9",
+    "actor": "t4o894fg",
+    "seq": 9,
+    "lamport": 9,
+    "at": 1798405840675,
+    "event": {
+     "type": "round_generated",
+     "stageId": "main",
+     "roundIndex": 0,
+     "matches": [
+      {
+       "id": "main.main.r0.m0",
+       "stageId": "main",
+       "groupId": null,
+       "bracket": "main",
+       "roundIndex": 0,
+       "order": 0,
+       "sides": [
+        {
+         "entrantId": "n86hqb",
+         "source": null,
+         "isHome": false
+        },
+        {
+         "entrantId": "no4wxd",
+         "source": null,
+         "isHome": false
+        }
+       ],
+       "result": null,
+       "scheduledAt": null,
+       "venueId": null,
+       "status": "pending",
+       "label": "Semi-final"
+      },
+      {
+       "id": "main.main.r0.m1",
+       "stageId": "main",
+       "groupId": null,
+       "bracket": "main",
+       "roundIndex": 0,
+       "order": 1,
+       "sides": [
+        {
+         "entrantId": "8cxdpm",
+         "source": null,
+         "isHome": false
+        },
+        {
+         "entrantId": "ezznxz",
+         "source": null,
+         "isHome": false
+        }
+       ],
+       "result": null,
+       "scheduledAt": null,
+       "venueId": null,
+       "status": "pending",
+       "label": "Semi-final"
+      }
+     ]
+    }
+   },
+   {
+    "id": "t4o894fg:10",
+    "actor": "t4o894fg",
+    "seq": 10,
+    "lamport": 10,
+    "at": 1798405840675,
+    "event": {
+     "type": "round_generated",
+     "stageId": "main",
+     "roundIndex": 1,
+     "matches": [
+      {
+       "id": "main.main.r1.m0",
+       "stageId": "main",
+       "groupId": null,
+       "bracket": "main",
+       "roundIndex": 1,
+       "order": 0,
+       "sides": [
+        {
+         "entrantId": null,
+         "source": {
+          "from": "winner",
+          "matchId": "main.main.r0.m0"
+         },
+         "isHome": false
+        },
+        {
+         "entrantId": null,
+         "source": {
+          "from": "winner",
+          "matchId": "main.main.r0.m1"
+         },
+         "isHome": false
+        }
+       ],
+       "result": null,
+       "scheduledAt": null,
+       "venueId": null,
+       "status": "pending",
+       "label": "Final"
+      }
+     ]
+    }
+   },
+   {
+    "id": "t4o894fg:12",
+    "actor": "t4o894fg",
+    "seq": 12,
+    "lamport": 11,
+    "at": 1798405841007,
+    "event": {
+     "type": "result_reported",
+     "matchId": "main.main.r0.m0",
+     "result": {
+      "kind": "points",
+      "scores": [
+       13,
+       7
+      ]
+     }
+    }
+   }
+  ],
+  "omsyatxb6a": [
+   {
+    "id": "jt5znzgn:1",
+    "actor": "jt5znzgn",
+    "seq": 1,
+    "lamport": 1,
+    "at": 1798405840079,
+    "event": {
+     "type": "tournament_created",
+     "name": "Regional final",
+     "config": {
+      "stages": [
+       {
+        "kind": "single_elimination",
+        "id": "main",
+        "name": "Main draw"
+       }
+      ],
+      "entrantFields": [
+       {
+        "key": "affiliation",
+        "label": "Club or team",
+        "private": false
+       }
+      ]
+     },
+     "seed": 35499175,
+     "createdAt": "2026-12-27T21:10:40.079Z"
+    }
+   },
+   {
+    "id": "jt5znzgn:2",
+    "actor": "jt5znzgn",
+    "seq": 2,
+    "lamport": 2,
+    "at": 1798405840080,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 1,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "edzyso",
+      "name": "Xan"
+     }
+    }
+   },
+   {
+    "id": "jt5znzgn:3",
+    "actor": "jt5znzgn",
+    "seq": 3,
+    "lamport": 3,
+    "at": 1798405840081,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 2,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "9ctoyb",
+      "name": "Yui"
+     }
+    }
+   },
+   {
+    "id": "jt5znzgn:4",
+    "actor": "jt5znzgn",
+    "seq": 4,
+    "lamport": 4,
+    "at": 1798405840082,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 3,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "5v39js",
+      "name": "Zoe"
+     }
+    }
+   },
+   {
+    "id": "jt5znzgn:5",
+    "actor": "jt5znzgn",
+    "seq": 5,
+    "lamport": 5,
+    "at": 1798405840083,
+    "event": {
+     "type": "entrant_added",
+     "entrant": {
+      "seed": 4,
+      "members": [],
+      "meta": {},
+      "status": "active",
+      "rating": null,
+      "id": "4i8ehf",
+      "name": "Wim"
+     }
+    }
+   },
+   {
+    "id": "jt5znzgn:6",
+    "actor": "jt5znzgn",
+    "seq": 6,
+    "lamport": 6,
+    "at": 1798405840165,
+    "event": {
+     "type": "stage_started",
+     "stageId": "main",
+     "entrantIds": [
+      "edzyso",
+      "9ctoyb",
+      "5v39js",
+      "4i8ehf"
+     ],
+     "groups": []
+    }
+   },
+   {
+    "id": "jt5znzgn:7",
+    "actor": "jt5znzgn",
+    "seq": 7,
+    "lamport": 7,
+    "at": 1798405840165,
+    "event": {
+     "type": "round_generated",
+     "stageId": "main",
+     "roundIndex": 0,
+     "matches": [
+      {
+       "id": "main.main.r0.m0",
+       "stageId": "main",
+       "groupId": null,
+       "bracket": "main",
+       "roundIndex": 0,
+       "order": 0,
+       "sides": [
+        {
+         "entrantId": "edzyso",
+         "source": null,
+         "isHome": false
+        },
+        {
+         "entrantId": "4i8ehf",
+         "source": null,
+         "isHome": false
+        }
+       ],
+       "result": null,
+       "scheduledAt": null,
+       "venueId": null,
+       "status": "pending",
+       "label": "Semi-final"
+      },
+      {
+       "id": "main.main.r0.m1",
+       "stageId": "main",
+       "groupId": null,
+       "bracket": "main",
+       "roundIndex": 0,
+       "order": 1,
+       "sides": [
+        {
+         "entrantId": "9ctoyb",
+         "source": null,
+         "isHome": false
+        },
+        {
+         "entrantId": "5v39js",
+         "source": null,
+         "isHome": false
+        }
+       ],
+       "result": null,
+       "scheduledAt": null,
+       "venueId": null,
+       "status": "pending",
+       "label": "Semi-final"
+      }
+     ]
+    }
+   },
+   {
+    "id": "jt5znzgn:8",
+    "actor": "jt5znzgn",
+    "seq": 8,
+    "lamport": 8,
+    "at": 1798405840165,
+    "event": {
+     "type": "round_generated",
+     "stageId": "main",
+     "roundIndex": 1,
+     "matches": [
+      {
+       "id": "main.main.r1.m0",
+       "stageId": "main",
+       "groupId": null,
+       "bracket": "main",
+       "roundIndex": 1,
+       "order": 0,
+       "sides": [
+        {
+         "entrantId": null,
+         "source": {
+          "from": "winner",
+          "matchId": "main.main.r0.m0"
+         },
+         "isHome": false
+        },
+        {
+         "entrantId": null,
+         "source": {
+          "from": "winner",
+          "matchId": "main.main.r0.m1"
+         },
+         "isHome": false
+        }
+       ],
+       "result": null,
+       "scheduledAt": null,
+       "venueId": null,
+       "status": "pending",
+       "label": "Final"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "meta": {
+  "bracketeer.index": [
+   {
+    "id": "fhgd3a6s9m",
+    "updatedAt": 1798405841008,
+    "name": "Club night",
+    "entrants": 4
+   },
+   {
+    "id": "8y67hdjvcq",
+    "updatedAt": 1798405841208,
+    "name": "Spring league",
+    "entrants": 3
+   },
+   {
+    "id": "omsyatxb6a",
+    "updatedAt": 1798405841230,
+    "name": "Regional final",
+    "entrants": 4,
+    "watching": true
+   }
+  ],
+  "bracketeer.undone.fhgd3a6s9m": [
+   "t4o894fg:11"
+  ]
+ },
+ "local": {
+  "bracketeer.actor": "t4o894fg",
+  "bracketeer.key.fhgd3a6s9m": "zp35fngnadcxfwri",
+  "bracketeer.key.8y67hdjvcq": "hera4uhf8ouz45ne"
+ }
+}

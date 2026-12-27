@@ -166,7 +166,15 @@ components and catch the wiring that engine unit tests cannot.
   everything else either exists or composes.
 - **The browser is the only local persistence** (event logs in IndexedDB,
   small settings in `localStorage`), so a cleared browser loses what has not
-  been exported. The app warns when the browser refuses to save.
+  been exported, unless the user set up a storage of their own. The app warns
+  when the browser refuses to save.
+- **A storage of the user's own** (`apps/web/src/sync`, localkeep) holds one
+  record per tournament: its events, the ids undone, and whether it came from a
+  watch link. Two devices are put together as two tabs are; when new rules on one
+  contradict a score on the other, one version shows and the other is set aside.
+  Not in it: the organiser key, the identity of the device, and when a tournament
+  was last opened. A copy from a watch link never takes the place of the whole
+  tournament on another device.
 
 ## Verification
 

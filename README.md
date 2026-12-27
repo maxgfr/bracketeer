@@ -63,8 +63,8 @@ turned a games night into a rated championship. Nothing in the engine noticed.
 ## Sharing without a server
 
 Bracketeer is a static site on GitHub Pages, so there is nothing to host and nothing to trust.
-Nothing is listed anywhere; a tournament exists on the device that made it, and in whatever you
-deliberately send.
+Nothing is listed anywhere; a tournament exists on the device that made it, in whatever you
+deliberately send, and on a storage of your own if you set one up.
 
 - **Two links** — a **watch** link with private fields stripped out and no key, and an
   **organiser** link that carries everything and lets that device enter scores. The tournament's
@@ -74,7 +74,7 @@ deliberately send.
   Every control that shares — the one in the toolbar, the one on the Share tab, the CLI — builds
   its link with the same function, and the watch link is the default everywhere.
 - **Private by default** — a custom entrant field (a phone number, a licence number, an emergency
-  contact) stays on your device until you tick it to share. Private means *absent*: the value and
+  contact) stays out of the watch link until you tick it to share. Private means *absent*: the value and
   the column are both missing from the watch link, rather than hidden inside it. That includes a
   column you have since removed: its values stay in the older events, so they are taken out too.
 - **A file** — JSON export, any time. This is the copy to keep.
@@ -82,6 +82,13 @@ deliberately send.
   between **organiser links only**: the room is derived from the organiser key, so finding it
   already means holding it, and the key itself never goes on the wire. A watch link cannot join,
   and the app says so instead of offering a button that fails.
+- **Your own storage, if you want** — off by default. From the front page, your tournaments can also
+  be kept on GitHub, GitLab, Codeberg, S3, WebDAV, or a folder of yours, synced by Google Drive or
+  iCloud for example, and shared between your devices. They are encrypted on the device first, by
+  [localkeep](https://github.com/maxgfr/localkeep): nobody else can read them, and nothing of it is
+  loaded until you set it up. Scores entered on two devices are put
+  together, unless both changed the same thing, such as the rules or the score of one fixture: the
+  last version then shows, and the other one can be put back from the same place.
 - **Print and embed** — the sheet prints properly, and `/embed/:id` gives a read-only view for a
   club website, carrying the same redaction as the watch link.
 - **Offline** — a service worker caches the app from the first visit, because sports halls have bad
@@ -176,7 +183,7 @@ pnpm test         # 941 tests: 279 engine · 380 presets · 144 cli · 138 app
 pnpm typecheck
 pnpm build
 
-pnpm --filter @bracketeer/web test:e2e        # 9 browser tests, in the Chrome you have
+pnpm --filter @bracketeer/web test:e2e        # 21 browser tests, in the Chrome you have
 RUN_P2P_TESTS=1 pnpm --filter @bracketeer/web test  # real WebRTC over public relays
 ```
 

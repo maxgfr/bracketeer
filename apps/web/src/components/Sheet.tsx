@@ -7,7 +7,7 @@
  * embedded in an iframe, and read at arm's length in daylight.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export function Section({
   label,
@@ -241,6 +241,9 @@ export function NumberInput({
   );
 }
 
+/** What is typed waits for Enter: the tournament was removed, and leaving a field would store it again. */
+export const HeldDrafts = createContext(false);
+
 /**
  * A field that is recorded once, when you leave it or press Enter.
  *
@@ -264,11 +267,21 @@ export function DraftInput({
     setDraft(null);
     if (draft !== String(value)) onCommit(draft);
   };
+  /** Leaving a field is no decision to store again a tournament that was removed. */
+  const held = useContext(HeldDrafts);
+  const leave = useRef(() => {});
+  leave.current = () => {
+    if (!held) commit.current();
+  };
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!held && document.activeElement !== field.current) commit.current();
+  }, [held]);
 
   // Switching to another app on a phone may be the last thing the page sees.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") commit.current();
+      if (document.visibilityState === "hidden") leave.current();
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
@@ -276,11 +289,12 @@ export function DraftInput({
 
   return (
     <input
+      ref={field}
       type="text"
       {...props}
       value={draft ?? value}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => commit.current()}
+      onBlur={() => leave.current()}
       onKeyDown={(e) => {
         if (e.key === "Enter") commit.current();
         if (e.key === "Escape") setDraft(null);

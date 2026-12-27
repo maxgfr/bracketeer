@@ -18,11 +18,12 @@ import {
   type TournamentState,
 } from "@bracketeer/engine";
 import { useEffect, useRef, useState } from "react";
-import { sideName, toNumber } from "../lib/format.js";
+import { sideName, sideScore, toNumber } from "../lib/format.js";
 import { Button, inputClass, Label } from "./Sheet.js";
 
 interface Props {
   state: TournamentState;
+  /** As it was when the form was opened: what is typed is about these players. */
   match: Match;
   onSubmit: (result: MatchResult) => void;
   onCancel?: () => void;
@@ -40,15 +41,44 @@ export function ScoreEntry(props: Props) {
         m.sides.some((s) => s.source !== null && s.source.from !== "qualifier" && s.source.matchId === match.id),
     );
 
+  // Another device, or another tab, may see to the same fixture while this is filled in,
+  // or to an earlier one, which sends other players to it.
+  const now = state.matches.find((m) => m.id === match.id);
+  const [opened] = useState(() => JSON.stringify(now?.result));
+  const seats = (m: Match) => m.sides.map((side) => side.entrantId).join(" ");
+  const blocked = !now
+    ? "This fixture was taken back on another device, so this score cannot be recorded."
+    : seats(now) !== seats(match) || now.status === "void"
+      ? `This fixture changed on another device, so this score cannot be recorded. It is now ${now.sides.map((_, i) => sideName(state, now, i)).join(" v ")}.`
+      : null;
+  const elsewhere =
+    now?.result && JSON.stringify(now.result) !== opened
+      ? `Another device recorded ${now.sides.map((_, i) => `${sideName(state, now, i)} ${sideScore(now.result, i)}`).join(", ")}. Recording yours replaces it.`
+      : null;
+  const said = blocked ?? elsewhere;
+
   return (
     <div className="space-y-3">
+      {said ? (
+        <p role="status" className="text-signal-ink text-sm">
+          {said}
+        </p>
+      ) : null}
       {playedSince ? (
         <p className="text-ink-2 text-sm">
           Later fixtures have been played since. If this sends somebody else through, their scores
           are cleared. Undo brings them back.
         </p>
       ) : null}
-      <EntryForm {...props} />
+      {/* Disabled rather than gone: what was typed can still be read, and is back with the players. */}
+      <fieldset disabled={blocked !== null} className="min-w-0">
+        <EntryForm {...props} onCancel={blocked === null ? props.onCancel : undefined} />
+      </fieldset>
+      {blocked && props.onCancel ? (
+        <Button variant="quiet" onClick={props.onCancel}>
+          Cancel
+        </Button>
+      ) : null}
     </div>
   );
 }

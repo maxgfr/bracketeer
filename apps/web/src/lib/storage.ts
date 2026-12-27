@@ -19,6 +19,7 @@
  */
 
 import { replay, sortLog, type EventEnvelope, type EventLog } from "@bracketeer/engine";
+import { sync } from "../sync/switch.js";
 import { canReplay } from "./codec.js";
 
 const INDEX_KEY = "bracketeer.index";
@@ -39,6 +40,11 @@ export interface StoredTournament {
   entrants: number;
   /** This copy came from a watch link: it can be read here, not run. */
   watching?: boolean;
+  /**
+   * This copy was made from a link on a device that runs the tournament, and had it no
+   * more: it may miss what was played since. For the sync.
+   */
+  fromLink?: boolean;
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -83,18 +89,28 @@ export function undoneIn(id: string): Set<string> {
   return ids;
 }
 
-const listeners = new Set<(id: string) => void>();
+type StoredListener = (id: string, dropped: ReadonlySet<string>, byKeep: boolean) => void;
+const listeners = new Set<StoredListener>();
 
-/** Called with a tournament's id when another tab changed what is stored. */
-export function onStored(listener: (id: string) => void): () => void {
+/**
+ * Called with a tournament's id when another tab, or a sync, changed what is stored.
+ * `dropped`: ids of the events that were stored and no longer are, though nobody
+ * undid them: another version of the tournament took the place of the one here.
+ * `byKeep`: a sync, or a backup that was imported, did it, and not somebody in a tab.
+ */
+export function onStored(listener: StoredListener): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
 
-const contentOf = (e: EventEnvelope) => JSON.stringify([e.actor, e.lamport, e.at, e.event]);
+function tell(id: string, dropped: ReadonlySet<string> = new Set(), byKeep = false): void {
+  for (const listener of listeners) listener(id, dropped, byKeep);
+}
+
+export const contentOf = (e: EventEnvelope) => JSON.stringify([e.actor, e.lamport, e.at, e.event]);
 
 /** The part of an event that a watch copy has too. */
-const publicOf = (e: EventEnvelope) =>
+export const publicOf = (e: EventEnvelope) =>
   JSON.stringify([e.actor, e.lamport, e.at, e.event], (key, value: unknown) =>
     key === "meta" || key === "entrantFields" ? undefined : value,
   );
@@ -215,8 +231,17 @@ async function changeIndex(
   return next;
 }
 
-/** Another tab wrote: read that tournament and the list again. */
-async function refresh(id: string): Promise<void> {
+/** What a sync did to a tournament, besides adding events to it. */
+interface Replaced {
+  id: string;
+  /** Ids of the events that are no longer stored, and that nobody undid. */
+  dropped: string[];
+  /** Ids that were undone here, and no longer are. */
+  revived: string[];
+}
+
+/** Another tab, or a sync, wrote: read that tournament and the list again. */
+async function refresh({ id, dropped, revived }: Replaced, byKeep = true): Promise<void> {
   if (!db) return;
   try {
     const tx = db.handle.transaction([LOGS, META], "readonly");
@@ -227,6 +252,9 @@ async function refresh(id: string): Promise<void> {
       request(meta.get(INDEX_KEY)),
     ]);
     if (!db) return;
+    // Removed, and here again: what had been undone in it before is not what is undone in this one.
+    if (Array.isArray(log) && !db.logs.has(id)) undone.delete(id);
+    for (const one of revived) undoneIn(id).delete(one);
     if (Array.isArray(ids)) for (const one of ids as string[]) undoneIn(id).add(one);
     if (Array.isArray(log)) db.logs.set(id, log as EventLog);
     else db.logs.delete(id);
@@ -234,7 +262,7 @@ async function refresh(id: string): Promise<void> {
   } catch {
     return;
   }
-  for (const listener of listeners) listener(id);
+  tell(id, new Set(dropped), byKeep);
 }
 
 /** Tournaments an earlier version left in localStorage (unreadable entries are left where they are). */
@@ -257,6 +285,16 @@ function legacyTournaments(): { index: StoredTournament[]; logs: Map<string, Eve
   return { index: Array.isArray(index) ? (index as StoredTournament[]) : [], logs };
 }
 
+function readAll(handle: IDBDatabase) {
+  const tx = handle.transaction([LOGS, META], "readonly");
+  return Promise.all([
+    request(tx.objectStore(LOGS).getAllKeys()),
+    request<unknown[]>(tx.objectStore(LOGS).getAll()),
+    request(tx.objectStore(META).getAllKeys()),
+    request<unknown[]>(tx.objectStore(META).getAll()),
+  ]);
+}
+
 /**
  * Opens the database and moves anything left in localStorage into it, once.
  * Without IndexedDB (or when it fails to open) storage stays on localStorage.
@@ -277,13 +315,7 @@ export async function initStorage(factory: IDBFactory | undefined = globalThis.i
     return;
   }
   try {
-    const tx = handle.transaction([LOGS, META], "readonly");
-    const [ids, values, metaKeys, metaValues] = await Promise.all([
-      request(tx.objectStore(LOGS).getAllKeys()),
-      request(tx.objectStore(LOGS).getAll()),
-      request(tx.objectStore(META).getAllKeys()),
-      request(tx.objectStore(META).getAll()),
-    ]);
+    const [ids, values, metaKeys, metaValues] = await readAll(handle);
     ids.forEach((key, i) => logs.set(String(key), values[i] as EventLog));
     const stored: unknown = metaValues[metaKeys.indexOf(INDEX_KEY)];
     index = Array.isArray(stored) ? (stored as StoredTournament[]) : [];
@@ -305,7 +337,10 @@ export async function initStorage(factory: IDBFactory | undefined = globalThis.i
   }
 
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(DB_NAME) : null;
-  if (channel) channel.onmessage = (event) => void refresh(String(event.data));
+  if (channel) {
+    channel.onmessage = ({ data }: MessageEvent<string | Replaced>) =>
+      void (typeof data === "string" ? refresh({ id: data, dropped: [], revived: [] }, false) : refresh(data));
+  }
   db = { handle, index, logs, channel };
 
   const legacy = legacyTournaments();
@@ -400,7 +435,7 @@ export async function saveLog(
   log: EventLog,
   summary: Omit<StoredTournament, "id" | "updatedAt">,
 ): Promise<boolean> {
-  const entry = { id, updatedAt: Date.now(), ...summary };
+  const entry: StoredTournament = { id, updatedAt: Date.now(), ...summary };
   const without = undoneIn(id);
   if (db) {
     db.logs.set(id, log);
@@ -420,13 +455,23 @@ export async function saveLog(
       }
       logs.put(stored, id);
       if (without.size > 0) meta.put([...without], `${UNDONE_PREFIX}${id}`);
-      const index = await changeIndex(meta, (all) => [...all.filter((t) => t.id !== id), entry]);
+      const index = await changeIndex(meta, (all) => {
+        // A page that came from a watch link is still open, and the tournament is run here since.
+        const was = all.find((t) => t.id === id);
+        if (was && !was.watching) delete entry.watching;
+        if (was?.fromLink) entry.fromLink = true;
+        else if (was) delete entry.fromLink;
+        return [...all.filter((t) => t.id !== id), entry];
+      });
       if (db) db.index = index;
     });
     if (!ok || !db) return ok;
     db.logs.set(id, stored);
-    if (changed) db.channel?.postMessage(id);
-    if (!sameEvents(stored, log)) for (const listener of listeners) listener(id);
+    if (changed) {
+      db.channel?.postMessage(id);
+      sync.changed();
+    }
+    if (!sameEvents(stored, log)) tell(id);
     return true;
   }
   const before = readJson<EventLog | null>(`${LOG_PREFIX}${id}`, null);
@@ -439,7 +484,7 @@ export async function saveLog(
   }
   unsaved.delete(id);
   if (without.size > 0) writeJson(`${UNDONE_PREFIX}${id}`, [...without]);
-  if (!sameEvents(next, log)) for (const listener of listeners) listener(id);
+  if (!sameEvents(next, log)) tell(id);
   const index = readJson<StoredTournament[]>(INDEX_KEY, []).filter((t) => t.id !== id);
   index.push(entry);
   return writeJson(INDEX_KEY, index);
@@ -455,7 +500,9 @@ export function forgetTournament(id: string): void {
       meta.delete(`${UNDONE_PREFIX}${id}`);
       await changeIndex(meta, (all) => all.filter((t) => t.id !== id));
     }).then((ok) => {
-      if (ok) db?.channel?.postMessage(id);
+      if (!ok) return;
+      db?.channel?.postMessage(id);
+      sync.changed();
     });
     return;
   }
@@ -469,6 +516,117 @@ export function forgetTournament(id: string): void {
     INDEX_KEY,
     readJson<StoredTournament[]>(INDEX_KEY, []).filter((t) => t.id !== id),
   );
+}
+
+/** A tournament as it is stored, which may be damaged: for the sync. */
+export interface StoredTournamentData {
+  log: unknown;
+  undone: unknown;
+  watching: boolean;
+  fromLink: boolean;
+}
+
+const originOf = (entry: StoredTournament | undefined) => ({
+  watching: entry?.watching === true,
+  fromLink: entry?.fromLink === true,
+});
+
+/** Every tournament, as the database has it now. Rejects when it cannot be read. */
+export async function readStored(): Promise<Map<string, StoredTournamentData>> {
+  if (!db) throw new Error("The tournaments are not in a database of this browser.");
+  const [ids, logs, metaKeys, metaValues] = await readAll(db.handle);
+  const meta = new Map(metaKeys.map((key, i) => [String(key), metaValues[i]]));
+  const index = meta.get(INDEX_KEY);
+  // It says which ones are only watched: guessed, that would be sent to the other devices.
+  if (index !== undefined && !Array.isArray(index)) throw new Error("The list of tournaments cannot be read.");
+  const listed = new Map(((index ?? []) as StoredTournament[]).map((t) => [t.id, t]));
+  return new Map(
+    ids.map((key, i) => {
+      const id = String(key);
+      return [id, { log: logs[i], undone: meta.get(`${UNDONE_PREFIX}${id}`), ...originOf(listed.get(id)) }];
+    }),
+  );
+}
+
+/**
+ * Writes what a sync makes of these tournaments, in one transaction: all of it, or
+ * nothing when `change` gives nothing back. In what it gives, one without a value
+ * is removed. The pages that are open, here and in the other tabs, are told.
+ */
+export async function replaceStored(
+  ids: readonly string[],
+  change: (
+    stored: ReadonlyMap<string, StoredTournamentData>,
+  ) => ReadonlyMap<string, StoredTournamentData | undefined> | undefined,
+): Promise<boolean> {
+  if (!db) throw new Error("The tournaments are not in a database of this browser.");
+  const tx = db.handle.transaction([LOGS, META], "readwrite");
+  const finished = done(tx);
+  finished.catch(() => undefined);
+  const [logs, meta] = [tx.objectStore(LOGS), tx.objectStore(META)];
+  const replaced: Replaced[] = [];
+  try {
+    const listed = await request<unknown>(meta.get(INDEX_KEY));
+    let index = Array.isArray(listed) ? (listed as StoredTournament[]) : [];
+    const stored = new Map<string, StoredTournamentData>();
+    for (const id of ids) {
+      const [log, undone] = await Promise.all([
+        request<unknown>(logs.get(id)),
+        request<unknown>(meta.get(`${UNDONE_PREFIX}${id}`)),
+      ]);
+      if (log !== undefined) stored.set(id, { log, undone, ...originOf(index.find((t) => t.id === id)) });
+    }
+
+    const changes = change(stored);
+    if (!changes) return false;
+    for (const [id, next] of changes) {
+      const before = stored.get(id);
+      const eventsBefore = Array.isArray(before?.log) ? (before.log as EventLog) : [];
+      const undoneBefore = Array.isArray(before?.undone) ? (before.undone as string[]) : [];
+      const entry = index.find((t) => t.id === id);
+      index = index.filter((t) => t.id !== id);
+      if (!next) {
+        logs.delete(id);
+        meta.delete(`${UNDONE_PREFIX}${id}`);
+        replaced.push({ id, dropped: [], revived: [] });
+        continue;
+      }
+      const log = next.log as EventLog;
+      const undone = next.undone as string[];
+      logs.put(log, id);
+      if (undone.length > 0) meta.put(undone, `${UNDONE_PREFIX}${id}`);
+      else meta.delete(`${UNDONE_PREFIX}${id}`);
+      const { watching: _watched, fromLink: _fromLink, ...rest } = entry ?? {};
+      const about = summarise(id, log) ?? { id, name: "Untitled", entrants: 0, updatedAt: 0 };
+      index.push({
+        ...rest,
+        ...about,
+        updatedAt: Math.max(entry?.updatedAt ?? 0, about.updatedAt),
+        ...(next.watching ? { watching: true } : {}),
+        ...(next.fromLink ? { fromLink: true } : {}),
+      });
+      const known = new Set([...log.map((e) => e.id), ...undone]);
+      replaced.push({
+        id,
+        dropped: eventsBefore.map((e) => e.id).filter((one) => !known.has(one)),
+        revived: undoneBefore.filter((one) => !undone.includes(one)),
+      });
+    }
+    meta.put(index, INDEX_KEY);
+    await finished;
+  } catch (cause) {
+    try {
+      tx.abort();
+    } catch {
+      /* already over */
+    }
+    throw cause;
+  }
+  for (const one of replaced) {
+    db?.channel?.postMessage(one);
+    await refresh(one);
+  }
+  return true;
 }
 
 /**
@@ -499,6 +657,15 @@ export function loadTheme(): ThemeChoice {
 export function saveTheme(choice: ThemeChoice): void {
   writeJson(THEME_KEY, choice);
   applyTheme(choice);
+  for (const listener of themeListeners) listener();
+}
+
+const themeListeners = new Set<() => void>();
+
+/** Called when the appearance is changed in this tab. */
+export function onTheme(listener: () => void): () => void {
+  themeListeners.add(listener);
+  return () => void themeListeners.delete(listener);
 }
 
 export function applyTheme(choice: ThemeChoice): void {

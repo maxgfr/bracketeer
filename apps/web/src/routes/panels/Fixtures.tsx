@@ -17,20 +17,26 @@ import { Challenges } from "./Challenges.js";
 
 export function FixturesPanel({ store }: { store: Store }) {
   const { state, dispatch } = store;
-  const [editing, setEditing] = useState<string | null>(null);
+  /** The fixture being scored, as it was when it was opened, and whether it already had a result. */
+  const [form, setForm] = useState<{ match: Match; correcting: boolean } | null>(null);
+  const editing = form?.match.id ?? null;
   const [justRecorded, setJustRecorded] = useState<string | null>(null);
 
-  const fixtures = fixturesOf(state);
-  const ready = fixtures.filter((m) => m.status === "ready");
+  const drawn = fixturesOf(state);
+  // Taken back on another device: what is typed for it stays on screen.
+  const fixtures = form && !drawn.some((m) => m.id === editing) ? [...drawn, form.match] : drawn;
+  // A result that arrives from another device moves its fixture down the page. The
+  // one being scored stays where it is, or what is typed in it would be lost.
+  const ready = fixtures.filter((m) => (m.id === editing ? !form?.correcting : m.status === "ready"));
   const played = fixtures
-    .filter((m) => m.status === "complete" || m.status === "bye")
+    .filter((m) => (m.id === editing ? form?.correcting : m.status === "complete" || m.status === "bye"))
     .slice()
     .reverse();
-  const waiting = fixtures.filter((m) => m.status === "pending");
+  const waiting = fixtures.filter((m) => m.id !== editing && m.status === "pending");
 
   const challenges = <Challenges store={store} />;
 
-  if (state.matches.length === 0) {
+  if (state.matches.length === 0 && !form) {
     return (
       <div className="space-y-12">
         {challenges}
@@ -59,13 +65,13 @@ export function FixturesPanel({ store }: { store: Store }) {
   const record = (match: Match) => (
     <ScoreEntry
       state={state}
-      match={match}
+      match={form?.match ?? match}
       onSubmit={(result) => {
         dispatch(recordResult(state, match.id, result));
-        setEditing(null);
+        setForm(null);
         setJustRecorded(match.id);
       }}
-      onCancel={() => setEditing(null)}
+      onCancel={() => setForm(null)}
     />
   );
 
@@ -105,7 +111,7 @@ export function FixturesPanel({ store }: { store: Store }) {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setEditing(match.id)}
+                    onClick={() => setForm({ match, correcting: false })}
                     className="mt-1.5 block w-full pl-4 text-left"
                   >
                     {names(match)}
@@ -159,7 +165,7 @@ export function FixturesPanel({ store }: { store: Store }) {
                         <Button
                           variant="quiet"
                           className="no-print"
-                          onClick={() => setEditing(match.id)}
+                          onClick={() => setForm({ match, correcting: true })}
                           title="Correct this result"
                         >
                           Edit

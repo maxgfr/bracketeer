@@ -16,6 +16,7 @@
     "@bracketeer/engine": "workspace:*",
     "@bracketeer/presets": "workspace:*",
     "fflate": "^0.8.3",
+    "localkeep": "^1.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.1",

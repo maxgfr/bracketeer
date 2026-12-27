@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { initStorage } from "./lib/storage.js";
+import { sync } from "./sync/switch.js";
 import "./index.css";
 
 const root = document.getElementById("root");
@@ -11,13 +12,15 @@ if (!root) throw new Error("#root is missing from index.html");
 // Whatever happens to it, the page is drawn.
 void initStorage()
   .catch(() => undefined)
-  .then(() =>
+  .then(() => {
     createRoot(root).render(
       <StrictMode>
         <App />
       </StrictMode>,
-    ),
-  );
+    );
+    // Offline before it was ever kept: the next change, or its panel, tries again.
+    if (sync.isSetUp()) sync.load().catch(() => undefined);
+  });
 
 /**
  * Tournaments are often run in halls with no usable signal, so the app caches

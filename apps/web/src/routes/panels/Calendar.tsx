@@ -35,12 +35,14 @@ export function CalendarPanel({ store }: { store: Store }) {
   const { state, dispatch } = store;
   const schedule = state.config.schedule;
 
-  const [startsAt, setStartsAt] = useState(() => toLocalInput(schedule.startsAt));
-  const [duration, setDuration] = useState(String(schedule.matchDurationMinutes));
-  const [gap, setGap] = useState(String(schedule.breakBetweenRoundsMinutes));
-  const [venueText, setVenueText] = useState(() =>
-    schedule.venues.map((v) => v.name).join("\n"),
-  );
+  // Only what was typed here is kept apart. Untouched, a field follows the timings,
+  // which another device may change: laying out the schedule would else undo that.
+  const [draft, setDraft] = useState<{ startsAt?: string; duration?: string; gap?: string; venueText?: string }>({});
+  const startsAt = draft.startsAt ?? toLocalInput(schedule.startsAt);
+  const duration = draft.duration ?? String(schedule.matchDurationMinutes);
+  const gap = draft.gap ?? String(schedule.breakBetweenRoundsMinutes);
+  const venueText = draft.venueText ?? schedule.venues.map((v) => v.name).join("\n");
+  const type = (fields: typeof draft) => setDraft((before) => ({ ...before, ...fields }));
 
   const conflicts = useMemo(() => findConflicts(state), [state]);
 
@@ -84,6 +86,7 @@ export function CalendarPanel({ store }: { store: Store }) {
             .filter((m) => m.scheduledAt)
             .map((m) => ({ type: "match_scheduled" as const, matchId: m.id, scheduledAt: null, venueId: null }))),
     ]);
+    setDraft({});
   };
 
   const download = () => {
@@ -104,21 +107,21 @@ export function CalendarPanel({ store }: { store: Store }) {
             <input
               type="datetime-local"
               value={startsAt}
-              onChange={(e) => setStartsAt(e.target.value)}
+              onChange={(e) => type({ startsAt: e.target.value })}
               className={inputClass}
             />
           </Field>
           <Field label="Minutes per fixture">
             <NumberInput
               value={duration}
-              onChange={(e) => setDuration(e.target.value)}
+              onChange={(e) => type({ duration: e.target.value })}
 
             />
           </Field>
           <Field label="Break between rounds" hint="Minutes.">
             <NumberInput
               value={gap}
-              onChange={(e) => setGap(e.target.value)}
+              onChange={(e) => type({ gap: e.target.value })}
 
             />
           </Field>
@@ -128,7 +131,7 @@ export function CalendarPanel({ store }: { store: Store }) {
           >
             <textarea
               value={venueText}
-              onChange={(e) => setVenueText(e.target.value)}
+              onChange={(e) => type({ venueText: e.target.value })}
               rows={4}
               placeholder={"Piste 1\nPiste 2\nPiste 3"}
               className={`${inputClass} resize-y font-mono text-sm`}

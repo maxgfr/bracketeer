@@ -100,7 +100,8 @@ export function EntrantsPanel({ store }: { store: Store }) {
                         dispatch({
                           type: "entrant_updated",
                           id: entrant.id,
-                          patch: { meta: { ...entrant.meta, [field.key]: text } },
+                          // This field only: another device may be changing the others.
+                          patch: { meta: { [field.key]: text } },
                         })
                       }
                       className={`${inlineInputClass} w-28`}
@@ -183,9 +184,10 @@ export function EntrantsPanel({ store }: { store: Store }) {
         <p className="text-ink-2 max-w-[68ch] py-4 text-sm leading-relaxed">
           Fields you add here appear against every entrant, show in the table, and can be used to
           keep people apart in the draw — pairing has a constraint that avoids matching entrants who
-          share a value. A new field stays on this device: tick it to put it in what you share. An
+          share a value. A new field stays out of the watch link until you tick it. An
           unticked field is not in the watch link at all, rather than hidden inside it, so a phone
-          number or a licence number cannot be read back out of one.
+          number or a licence number cannot be read back out of one. Organiser links, exported files
+          and your own storage, if you set one up, hold every field.
         </p>
         <ul>
           {fields.map((field) => (

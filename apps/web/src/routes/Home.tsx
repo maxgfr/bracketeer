@@ -6,7 +6,7 @@
  */
 
 import { replay, type EventLog } from "@bracketeer/engine";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Masthead } from "../components/Masthead.js";
 import { Button, Empty, Figure, Label, Notice, Row, Section } from "../components/Sheet.js";
@@ -21,12 +21,24 @@ import {
   saveLog,
   type StoredTournament,
 } from "../lib/storage.js";
+import { sync } from "../sync/switch.js";
+import { SyncPanel } from "../sync/SyncPanel.js";
 
 export function Home() {
   const navigate = useNavigate();
   const [tournaments, setTournaments] = useState(() => listTournaments());
   const [error, setError] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ entry: StoredTournament; log: EventLog } | null>(null);
+  /** Whether they are on a storage of the user's own, and so on their other devices. */
+  const [synced, setSynced] = useState(sync.isSetUp);
+  const onSynced = useCallback((on: boolean) => setSynced(on), []);
+  // Set up, or left, in another tab.
+  useEffect(() => {
+    const look = () => setSynced(sync.isSetUp());
+    window.addEventListener("storage", look);
+    return () => window.removeEventListener("storage", look);
+  }, []);
+  const from = synced ? "from all your devices" : "from this device";
   useEffect(() => onStored(() => setTournaments(listTournaments())), []);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -105,6 +117,7 @@ export function Home() {
             <div role="status" className="bg-paper-sunk mt-3 flex flex-wrap items-center gap-3 px-3 py-2">
               <span className="text-ink-2 min-w-0 flex-1 text-sm wrap-anywhere">
                 {removed.entry.name} was removed from this device.
+                {synced ? " Your other devices follow at the next sync." : null}
               </span>
               <Button onClick={putBack}>Put it back</Button>
             </div>
@@ -135,8 +148,8 @@ export function Home() {
                     </Figure>
                     <Button
                       variant="quiet"
-                      ariaLabel={`Remove ${tournament.name} from this device`}
-                      title={`Remove ${tournament.name} from this device`}
+                      ariaLabel={`Remove ${tournament.name} ${from}`}
+                      title={`Remove ${tournament.name} ${from}`}
                       onClick={() => {
                         const log = loadLog(tournament.id);
                         forgetTournament(tournament.id);
@@ -151,6 +164,12 @@ export function Home() {
               ))}
             </ul>
           )}
+        </Section>
+      </div>
+
+      <div className="mt-10">
+        <Section label="Your own storage">
+          <SyncPanel onChange={onSynced} />
         </Section>
       </div>
 

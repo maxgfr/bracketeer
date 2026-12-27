@@ -16,7 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { Masthead } from "../components/Masthead.js";
-import { Button, Notice } from "../components/Sheet.js";
+import { Button, HeldDrafts, Notice } from "../components/Sheet.js";
 import { decode, decodeUndone } from "../lib/codec.js";
 import { STAGE_LABELS } from "../lib/format.js";
 import { shareLink } from "../lib/share.js";
@@ -157,6 +157,26 @@ function TournamentPage({ id }: { id: string }) {
             </div>
           ) : null}
 
+          {store.removed ? (
+            <div role="status" className="no-print bg-signal-wash mt-4 flex flex-wrap items-center gap-3 px-3 py-2">
+              <span className="text-signal-ink min-w-0 flex-1 text-sm">
+                This tournament was removed, on this device or another one. What you see is no longer
+                saved. A change made here saves it again.
+              </span>
+              <Button onClick={store.keep}>Keep it</Button>
+            </div>
+          ) : null}
+
+          {store.replaced ? (
+            <div role="status" className="no-print mt-4">
+              <Notice>
+                Another version of this tournament took the place of the one that was here. If that is
+                not the one you want, look under “Your own storage” on the front page: the other can be
+                put back from there.
+              </Notice>
+            </div>
+          ) : null}
+
           {/* It follows the reader: the rules are a long page, and the field that was
               refused can be far from the top of it. */}
           {store.refused ? (
@@ -191,15 +211,17 @@ function TournamentPage({ id }: { id: string }) {
           </nav>
 
           <div className="mt-8">
-            <Routes>
-              <Route index element={<FixturesPanel store={store} />} />
-              <Route path="draw" element={<DrawPanel store={store} />} />
-              <Route path="standings" element={<StandingsPanel store={store} />} />
-              <Route path="calendar" element={<CalendarPanel store={store} />} />
-              <Route path="entrants" element={<EntrantsPanel store={store} />} />
-              <Route path="rules" element={<ConfigPanel store={store} />} />
-              <Route path="share" element={<SharePanel store={store} peers={peers} />} />
-            </Routes>
+            <HeldDrafts.Provider value={store.removed}>
+              <Routes>
+                <Route index element={<FixturesPanel store={store} />} />
+                <Route path="draw" element={<DrawPanel store={store} />} />
+                <Route path="standings" element={<StandingsPanel store={store} />} />
+                <Route path="calendar" element={<CalendarPanel store={store} />} />
+                <Route path="entrants" element={<EntrantsPanel store={store} />} />
+                <Route path="rules" element={<ConfigPanel store={store} />} />
+                <Route path="share" element={<SharePanel store={store} peers={peers} />} />
+              </Routes>
+            </HeldDrafts.Provider>
           </div>
         </>
       )}

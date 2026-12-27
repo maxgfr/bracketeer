@@ -129,6 +129,20 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* The panel of localkeep, on the ground of the sheet. Its lines are also the edges of its fields. */
+localkeep-panel {
+  --lk-accent: var(--ink);
+  --lk-on-accent: var(--paper);
+  --lk-bg: var(--paper);
+  --lk-fg: var(--ink);
+  --lk-muted: var(--ink-2);
+  --lk-line: var(--ink-3);
+  --lk-danger: var(--signal-ink);
+  --lk-radius: 2px;
+  --lk-font: var(--font-sans);
+  padding: 0;
+}
+
 /* Every figure in the interface aligns in its column. */
 .tnum {
   font-variant-numeric: tabular-nums;

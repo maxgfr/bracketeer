@@ -18,6 +18,7 @@ import {
   type TournamentState,
 } from "@bracketeer/engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sync } from "../sync/switch.js";
 import { readResults } from "./codec.js";
 import {
   actorId,
@@ -60,6 +61,12 @@ export interface TournamentStore {
   refused: boolean;
   /** False when the browser refused to persist — private mode, or a full quota. */
   persisted: boolean;
+  /** Removed elsewhere while it is on this page: what is shown is stored nowhere. */
+  removed: boolean;
+  /** Stores it again after that. */
+  keep: () => void;
+  /** A sync put another version in the place of the one that was on this page. */
+  replaced: boolean;
   actor: string;
 }
 
@@ -174,8 +181,18 @@ export function useTournament(
     for (const one of gone) undoneIn(id).add(one);
     return next;
   });
+  /** Not on this device any more, or yet, and a link is all there is of it: it may be an old one. */
+  const fromOldLink = useRef(log.length > 0 && loadLog(id) === null && (fromLink?.length ?? 0) > 0);
   const [persisted, setPersisted] = useState(true);
   const [refused, setRefused] = useState(false);
+  const [replaced, setReplaced] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  /** The same, for what must know at once. Only a change made on this page stores it again. */
+  const gone = useRef(false);
+  const comeBack = useCallback(() => {
+    gone.current = false;
+    setRemoved(false);
+  }, []);
 
   /** The log every change starts from, so two in one go cannot overwrite each other. */
   const current = useRef(log);
@@ -192,21 +209,32 @@ export function useTournament(
   // Persist whenever the log changes, including changes arriving from a peer.
   const lastSaved = useRef<EventLog | null>(null);
   useEffect(() => {
-    if (log.length === 0 || lastSaved.current === log) return;
+    if (gone.current || log.length === 0 || lastSaved.current === log) return;
     lastSaved.current = log;
     void saveLog(id, log, {
       name: state.name || "Untitled",
       entrants: state.entrants.length,
-      ...(readOnly ? { watching: true } : {}),
+      ...(readOnly ? { watching: true } : fromOldLink.current ? { fromLink: true } : {}),
     }).then(setPersisted);
-  }, [id, log, state.name, state.entrants.length, readOnly]);
+    fromOldLink.current = false;
+  }, [id, log, state.name, state.entrants.length, readOnly, removed]);
 
-  // The same tournament open in another tab.
+  const keep = useCallback(() => {
+    lastSaved.current = null;
+    comeBack();
+  }, [comeBack]);
+
+  // The same tournament open in another tab, or changed by a sync.
   useEffect(
     () =>
-      onStored((changed) => {
+      onStored((changed, dropped, byKeep) => {
         if (changed !== id) return;
-        const next = combineTabs(loadLog(id) ?? [], current.current, undoneIn(id));
+        gone.current = (byKeep || sync.isSetUp()) && loadLog(id) === null;
+        setRemoved(gone.current);
+        if (gone.current) return;
+        const mine = current.current.filter((e) => !dropped.has(e.id));
+        if (mine.length < current.current.length) setReplaced(true);
+        const next = combineTabs(loadLog(id) ?? [], mine, undoneIn(id));
         if (sameEvents(next, current.current) || change(next)) return;
         // The two contradict each other. What is stored was there first, and the
         // change made here is not in it.
@@ -224,9 +252,13 @@ export function useTournament(
       let next = current.current;
       const used = highestSeq(next, actor, undoneIn(id));
       for (const event of list) next = appendEvent(next, actor, event, at, used);
-      setRefused(!change(next));
+      const taken = change(next);
+      setRefused(!taken);
+      if (!taken) return;
+      comeBack();
+      setReplaced(false);
     },
-    [id, actor, change, readOnly],
+    [id, actor, change, comeBack, readOnly],
   );
 
   const absorb = useCallback(
@@ -241,12 +273,13 @@ export function useTournament(
   );
 
   const undo = useCallback(() => {
-    const gone = new Set(lastPress(current.current, actor).map((e) => e.id));
-    if (gone.size === 0) return;
-    if (!change(current.current.filter((e) => !gone.has(e.id)))) return;
-    for (const one of gone) undoneIn(id).add(one);
+    const taken = new Set(lastPress(current.current, actor).map((e) => e.id));
+    if (taken.size === 0) return;
+    if (!change(current.current.filter((e) => !taken.has(e.id)))) return;
+    comeBack();
+    for (const one of taken) undoneIn(id).add(one);
     setRefused(false);
-  }, [id, actor, change]);
+  }, [id, actor, change, comeBack]);
 
   const canUndo = useMemo(() => lastPress(log, actor).length > 0, [log, actor]);
 
@@ -265,6 +298,9 @@ export function useTournament(
     canUndo,
     refused,
     persisted,
+    removed,
+    keep,
+    replaced,
     actor,
   };
 }
